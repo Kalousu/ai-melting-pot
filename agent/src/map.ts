@@ -1,0 +1,176 @@
+// Pure mapping: Claude Code hook input → events (allowlist, V4) + hook output + new local state.
+// Never forwards prompt, tool_response, last_assistant_message or file contents.
+import { isAbsolute, relative } from "node:path";
+import {
+  LIMITS,
+  SCHEMA_VERSION,
+  errorSignature,
+  issueFromBranch,
+  issueRefsFromText,
+  sanitizeText,
+  type ClientEvent,
+  type ConnectorEventType,
+  type Payload,
+} from "@amp/shared";
+import type { SessionState } from "./state.ts";
+import type { TranscriptFailure } from "./transcript.ts";
+
+export type HookInput = Record<string, unknown> & { hook_event_name?: string; session_id?: string };
+export type MapContext = { now: Date; newId: () => string; home: string; requireSummary: boolean };
+export type MapResult = { events: ClientEvent[]; output?: Record<string, unknown>; state: SessionState };
+
+export const SUMMARY_TOOL = "mcp__amp__publish_summary";
+const WORK_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"]);
+const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
+
+export const SUMMARY_REASON =
+  "Before stopping: call the MCP tool publish_summary once with done, open and next_step " +
+  "(short, plain language, no secrets or file contents). It is shown on the team dashboard. Then stop.";
+
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+/** Repo-relative path, or a neutral marker for files outside the repo (no home paths leave the machine). */
+export function safePath(p: string, root: string | null): string {
+  if (root && isAbsolute(p)) {
+    const rel = relative(root, p);
+    if (!rel.startsWith("..") && !isAbsolute(rel)) return sanitizeText(rel || ".", LIMITS.path);
+    return "(outside repo)";
+  }
+  if (!isAbsolute(p)) return sanitizeText(p, LIMITS.path);
+  return "(outside repo)";
+}
+
+/** Removes repo root and home directory from free text (commands, errors). */
+export function scrubPaths(text: string, root: string | null, home: string): string {
+  let t = text;
+  if (root) t = t.split(root).join(".");
+  if (home && home !== "/") t = t.split(home).join("~");
+  return t;
+}
+
+export function toolTarget(tool: string, input: unknown, root: string | null, home: string): string | undefined {
+  const i = (input ?? {}) as Record<string, unknown>;
+  if (FILE_TOOLS.has(tool)) {
+    const p = str(i.file_path) ?? str(i.notebook_path);
+    return p ? safePath(p, root) : undefined;
+  }
+  if (tool === "Bash") {
+    const cmd = str(i.command);
+    return cmd ? sanitizeText(scrubPaths(cmd, root, home).replace(/\s+/g, " "), 120) : undefined;
+  }
+  if (tool === "WebFetch") {
+    try {
+      return new URL(str(i.url) ?? "").hostname || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, transcriptFailures: TranscriptFailure[] = []): MapResult {
+  const state: SessionState = { ...prev, failed_ids: [...prev.failed_ids], tool_names: { ...prev.tool_names } };
+  const events: ClientEvent[] = [];
+  const sid = str(input.session_id) ?? null;
+  const ev = str(input.hook_event_name) ?? "";
+  if (!state.project) return { events, state }; // not a reported project
+
+  const issue = () => state.issue ?? (state.branch ? issueFromBranch(state.branch) : null);
+  const push = <T extends ConnectorEventType>(type: T, payload: Payload<T>) =>
+    events.push({
+      schema_version: SCHEMA_VERSION,
+      id: ctx.newId(),
+      ts: ctx.now.toISOString(),
+      session_id: sid,
+      project: state.project!,
+      issue: issue(),
+      provider: "claude-code",
+      type,
+      payload,
+    } as ClientEvent);
+
+  const tool = str(input.tool_name) ?? "unknown";
+  const toolUseId = sanitizeText(str(input.tool_use_id) ?? "unknown", LIMITS.shortText);
+  const agentId = str(input.agent_id) ? sanitizeText(str(input.agent_id)!, LIMITS.shortText) : undefined;
+  const target = toolTarget(tool, input.tool_input, state.repo_root, ctx.home);
+  const base = { tool: sanitizeText(tool, LIMITS.shortText), tool_use_id: toolUseId, ...(agentId ? { agent_id: agentId } : {}), ...(target ? { target } : {}) };
+
+  // failures the hooks never saw (V3)
+  for (const f of transcriptFailures) {
+    if (state.failed_ids.includes(f.tool_use_id)) continue;
+    state.failed_ids.push(f.tool_use_id);
+    const err = scrubPaths(f.error, state.repo_root, ctx.home);
+    push("tool.failed", {
+      tool: sanitizeText(f.tool, LIMITS.shortText),
+      tool_use_id: sanitizeText(f.tool_use_id, LIMITS.shortText),
+      error: sanitizeText(err, LIMITS.error),
+      error_signature: errorSignature(f.tool, err),
+      detected_by: "transcript",
+    });
+  }
+
+  switch (ev) {
+    case "SessionStart": {
+      const source = str(input.source);
+      push("session.started", {
+        source: (["startup", "resume", "clear", "compact", "fork"].includes(source ?? "") ? source : "startup") as Payload<"session.started">["source"],
+        ...(state.branch ? { branch: sanitizeText(state.branch, LIMITS.shortText) } : {}),
+      });
+      break;
+    }
+    case "UserPromptSubmit": {
+      // only the issue number, never the prompt text (E13)
+      const refs = issueRefsFromText(str(input.prompt) ?? "");
+      if (refs.length) state.issue = refs[0]!;
+      state.work_since_prompt = 0;
+      state.summary_since_prompt = false;
+      break;
+    }
+    case "PreToolUse":
+      push("tool.started", base);
+      break;
+    case "PostToolUse": {
+      const duration = typeof input.duration_ms === "number" ? Math.max(0, Math.round(input.duration_ms)) : undefined;
+      push("tool.succeeded", { ...base, ...(duration !== undefined ? { duration_ms: duration } : {}) });
+      if (WORK_TOOLS.has(tool)) state.work_since_prompt++;
+      if (tool === SUMMARY_TOOL) {
+        const i = (input.tool_input ?? {}) as Record<string, unknown>;
+        const clean = (v: unknown) => sanitizeText(scrubPaths(str(v) ?? "", state.repo_root, ctx.home), LIMITS.longText);
+        push("summary.published", {
+          done: clean(i.done),
+          open: clean(i.open),
+          next_step: clean(i.next_step),
+          ...(state.branch ? { branch: sanitizeText(state.branch, LIMITS.shortText) } : {}),
+        });
+        state.summary_since_prompt = true;
+      }
+      break;
+    }
+    case "PostToolUseFailure": {
+      const raw = scrubPaths(str(input.error) ?? "", state.repo_root, ctx.home);
+      const duration = typeof input.duration_ms === "number" ? Math.max(0, Math.round(input.duration_ms)) : undefined;
+      state.failed_ids.push(toolUseId);
+      if (WORK_TOOLS.has(tool)) state.work_since_prompt++;
+      push("tool.failed", {
+        ...base,
+        error: sanitizeText(raw, LIMITS.error),
+        error_signature: errorSignature(tool, raw),
+        ...(typeof input.is_interrupt === "boolean" ? { is_interrupt: input.is_interrupt } : {}),
+        ...(duration !== undefined ? { duration_ms: duration } : {}),
+        detected_by: "hook",
+      });
+      break;
+    }
+    case "Stop": {
+      const block =
+        ctx.requireSummary && state.work_since_prompt > 0 && !state.summary_since_prompt && input.stop_hook_active !== true;
+      push("session.idle", { summary_requested: block, ...(state.branch ? { branch: sanitizeText(state.branch, LIMITS.shortText) } : {}) });
+      if (block) return { events, state, output: { decision: "block", reason: SUMMARY_REASON } };
+      break;
+    }
+    case "SessionEnd":
+      push("session.ended", { reason: sanitizeText(str(input.reason) ?? "other", LIMITS.shortText) });
+      break;
+  }
+  return { events, state };
+}

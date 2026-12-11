@@ -2,5 +2,9 @@
   "name": "@amp/agent",
   "private": true,
   "type": "module",
-  "dependencies": { "@amp/shared": "workspace:*", "zod": "^4.6.7" }
+  "dependencies": {
+    "@amp/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
 }

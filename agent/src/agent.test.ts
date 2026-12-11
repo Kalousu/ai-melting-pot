@@ -1,0 +1,318 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { addPerson, createIdentity } from "../../server/src/auth.ts";
+import { createApp } from "../../server/src/app.ts";
+import { openDb } from "../../server/src/db.ts";
+import { saveConfig, saveToken } from "./config.ts";
+import { runHook } from "./hook.ts";
+import { hookCommand, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
+import { SUMMARY_REASON, mapHook, safePath, scrubPaths } from "./map.ts";
+import { enqueue, flush, pending } from "./outbox.ts";
+import { emptyState, type SessionState } from "./state.ts";
+import { scanTranscript } from "./transcript.ts";
+
+const tmp = (p: string) => mkdtempSync(join(tmpdir(), `amp-${p}-`));
+process.env.AMP_SKIP_CLAUDE_CLI = "1";
+
+// ---- a real relay on a random port ----
+const db = openDb(":memory:");
+addPerson(db, "katrin", "Katrin");
+const { token } = createIdentity(db, "katrin", "katrin-frontend");
+let relayDown = false;
+const app = createApp({ db });
+const relay = Bun.serve({ port: 0, fetch: (req, srv) => (relayDown ? new Response("down", { status: 503 }) : app.fetch(req)) as Promise<Response> });
+const relayUrl = `http://127.0.0.1:${relay.port}`;
+afterAll(() => relay.stop(true));
+
+const count = (type?: string) =>
+  (db.query(`SELECT count(*) AS n FROM events ${type ? "WHERE type = ?" : ""}`).get(...(type ? [type] : [])) as { n: number }).n;
+
+beforeEach(() => {
+  process.env.AMP_HOME = tmp("home");
+  relayDown = false;
+});
+
+const project = "github.com/team/repo";
+const st = (over: Partial<SessionState> = {}): SessionState => ({ ...emptyState(), project, repo_root: "/work/repo", branch: "42-login", resolved: true, ...over });
+const ctx = { now: new Date("2026-12-12T10:00:00Z"), newId: () => crypto.randomUUID(), home: "/home/someone", requireSummary: true };
+
+describe("mapping and allowlist (V4)", () => {
+  test("never forwards prompt text, tool_response or file contents", () => {
+    const secretish = "MY PRIVATE PROMPT about #42 with content";
+    const p = mapHook({ hook_event_name: "UserPromptSubmit", session_id: "s", prompt: secretish }, st(), ctx);
+    expect(JSON.stringify(p.events)).not.toContain("PRIVATE");
+    expect(p.state.issue).toBe(42);
+
+    const r = mapHook(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s",
+        tool_name: "Write",
+        tool_use_id: "t1",
+        tool_input: { file_path: "/work/repo/src/a.ts", content: "SECRET FILE CONTENT" },
+        tool_response: { content: "SECRET FILE CONTENT" },
+      },
+      st(),
+      ctx,
+    );
+    const json = JSON.stringify(r.events);
+    expect(json).not.toContain("SECRET FILE CONTENT");
+    expect(r.events[0]!.payload).toEqual({ tool: "Write", tool_use_id: "t1", target: "src/a.ts" });
+  });
+
+  test("paths outside the repo and home directories do not leave the machine", () => {
+    expect(safePath("/home/someone/.ssh/id_rsa", "/work/repo")).toBe("(outside repo)");
+    expect(safePath("/work/repo/x/y.ts", "/work/repo")).toBe("x/y.ts");
+    expect(scrubPaths("cat /home/someone/notes && ls /work/repo/src", "/work/repo", "/home/someone")).toBe("cat ~/notes && ls ./src");
+  });
+
+  test("bash commands are shortened and secrets redacted", () => {
+    const r = mapHook(
+      { hook_event_name: "PreToolUse", session_id: "s", tool_name: "Bash", tool_use_id: "t", tool_input: { command: "GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 gh pr list" } },
+      st(),
+      ctx,
+    );
+    expect(JSON.stringify(r.events)).not.toContain("ghp_");
+  });
+
+  test("errors are normalized into a signature", () => {
+    const r = mapHook(
+      { hook_event_name: "PostToolUseFailure", session_id: "s", tool_name: "Bash", tool_use_id: "t", error: "Exit code 2\nls: cannot access '/work/repo/x': No such file", is_interrupt: false, duration_ms: 12 },
+      st(),
+      ctx,
+    );
+    const p = r.events[0]!.payload as { error: string; error_signature: string; detected_by: string };
+    expect(p.error).toContain("'./x'");
+    expect(p.error_signature).toBe("bash:exit code <n> | ls: cannot access <str>: no such file");
+    expect(p.detected_by).toBe("hook");
+    expect(r.state.failed_ids).toContain("t");
+  });
+
+  test("issue: prompt number wins, else branch", () => {
+    const a = mapHook({ hook_event_name: "PreToolUse", session_id: "s", tool_name: "Read", tool_use_id: "t" }, st(), ctx);
+    expect(a.events[0]!.issue).toBe(42);
+    const b = mapHook({ hook_event_name: "PreToolUse", session_id: "s", tool_name: "Read", tool_use_id: "t" }, st({ issue: 7 }), ctx);
+    expect(b.events[0]!.issue).toBe(7);
+  });
+
+  test("sessions outside listed projects produce nothing", () => {
+    const r = mapHook({ hook_event_name: "PreToolUse", session_id: "s", tool_name: "Read", tool_use_id: "t" }, st({ project: null }), ctx);
+    expect(r.events).toEqual([]);
+  });
+});
+
+describe("Stop hook requires a summary (E14, V6)", () => {
+  const stop = (s: SessionState, active = false) => mapHook({ hook_event_name: "Stop", session_id: "s", stop_hook_active: active }, s, ctx);
+
+  test("blocks once after real work without summary", () => {
+    const r = stop(st({ work_since_prompt: 2 }));
+    expect(r.output).toEqual({ decision: "block", reason: SUMMARY_REASON });
+    expect(r.events[0]!.payload).toEqual({ summary_requested: true, branch: "42-login" });
+  });
+  test("never blocks twice (stop_hook_active)", () => {
+    expect(stop(st({ work_since_prompt: 2 }), true).output).toBeUndefined();
+  });
+  test("does not block for pure questions or when summary exists", () => {
+    expect(stop(st({ work_since_prompt: 0 })).output).toBeUndefined();
+    expect(stop(st({ work_since_prompt: 3, summary_since_prompt: true })).output).toBeUndefined();
+  });
+  test("publish_summary via PostToolUse becomes summary.published", () => {
+    const r = mapHook(
+      { hook_event_name: "PostToolUse", session_id: "s", tool_name: "mcp__amp__publish_summary", tool_use_id: "t", tool_input: { done: "Login page in /work/repo/src", open: "tests", next_step: "PR" } },
+      st({ work_since_prompt: 1 }),
+      ctx,
+    );
+    expect(r.events.map((e) => e.type)).toEqual(["tool.succeeded", "summary.published"]);
+    expect((r.events[1]!.payload as { done: string }).done).toBe("Login page in ./src");
+    expect(r.state.summary_since_prompt).toBe(true);
+  });
+  test("a new prompt resets the summary flag", () => {
+    const r = mapHook({ hook_event_name: "UserPromptSubmit", session_id: "s", prompt: "next" }, st({ work_since_prompt: 3, summary_since_prompt: true }), ctx);
+    expect(r.state.summary_since_prompt).toBe(false);
+    expect(r.state.work_since_prompt).toBe(0);
+  });
+});
+
+describe("transcript scan (V3)", () => {
+  test("finds failures no hook reported, skips user aborts, reads incrementally", () => {
+    const dir = tmp("tr");
+    const f = join(dir, "t.jsonl");
+    const line = (o: object) => JSON.stringify(o) + "\n";
+    writeFileSync(
+      f,
+      line({ type: "assistant", message: { content: [{ type: "tool_use", id: "e1", name: "Edit", input: {} }] } }) +
+        line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "e1", is_error: true, content: "<tool_use_error>String to replace not found in file.</tool_use_error>" }] } }) +
+        line({ type: "api-request-blob", message: { content: [{ type: "tool_result", tool_use_id: "e1", is_error: true, content: "dup" }] } }) +
+        line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "x", is_error: true, content: "The user doesn't want to proceed" }] } }) +
+        '{"type":"user","partial',
+    );
+    const names: Record<string, string> = {};
+    const a = scanTranscript(f, 0, names);
+    expect(a.failures).toEqual([{ tool_use_id: "e1", tool: "Edit", error: "String to replace not found in file." }]);
+    const b = scanTranscript(f, a.offset, names);
+    expect(b.failures).toEqual([]);
+    expect(b.offset).toBe(a.offset); // partial line not consumed
+  });
+
+  test("hook-reported failures are not reported twice", () => {
+    const r = mapHook({ hook_event_name: "Stop", session_id: "s" }, st({ failed_ids: ["e1"] }), ctx, [
+      { tool_use_id: "e1", tool: "Bash", error: "Exit code 1" },
+      { tool_use_id: "e2", tool: "Edit", error: "String to replace not found in file." },
+    ]);
+    const failed = r.events.filter((e) => e.type === "tool.failed");
+    expect(failed).toHaveLength(1);
+    expect((failed[0]!.payload as { detected_by: string }).detected_by).toBe("transcript");
+  });
+});
+
+describe("outbox (V1, no lost events, no duplicates)", () => {
+  const mk = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      schema_version: 1 as const,
+      id: crypto.randomUUID(),
+      ts: new Date(Date.parse("2026-12-12T10:00:00Z") + i).toISOString(),
+      session_id: "outbox-s",
+      project,
+      issue: null,
+      provider: "claude-code" as const,
+      type: "tool.succeeded" as const,
+      payload: { tool: "Read", tool_use_id: `t${i}` },
+    }));
+
+  test("relay down: events stay; relay back: all arrive exactly once, in order", async () => {
+    const before = count();
+    enqueue(mk(150));
+    relayDown = true;
+    const r1 = await flush(relayUrl, token, 500);
+    expect(r1.error).toBe("http 503");
+    expect(pending()).toHaveLength(150);
+    relayDown = false;
+    const r2 = await flush(relayUrl, token, 5000);
+    expect(r2).toEqual({ sent: 150, rejected: 0, remaining: 0 });
+    expect(count() - before).toBe(150);
+    const ids = (db.query("SELECT json_extract(body, '$.payload.tool_use_id') AS t FROM events WHERE session_id = 'outbox-s' ORDER BY seq").all() as { t: string }[]).map((r) => r.t);
+    expect(ids).toEqual(Array.from({ length: 150 }, (_, i) => `t${i}`));
+  });
+
+  test("relay unreachable: fails fast within budget", async () => {
+    enqueue(mk(1));
+    const t = Date.now();
+    const r = await flush("http://127.0.0.1:1", token, 300);
+    expect(Date.now() - t).toBeLessThan(1000);
+    expect(r.remaining).toBe(1);
+  });
+
+  test("one invalid event does not block the rest", async () => {
+    const good = mk(3).map((e) => ({ ...e, session_id: "outbox-iso" }));
+    const bad = { ...good[0]!, id: crypto.randomUUID(), payload: { tool: "Read", tool_use_id: "x", extra: 1 } };
+    enqueue([...good, bad as never]);
+    const r = await flush(relayUrl, token, 5000);
+    expect(r).toEqual({ sent: 3, rejected: 1, remaining: 0 });
+  });
+
+  test("files are private (0600)", () => {
+    enqueue(mk(1));
+    const f = join(process.env.AMP_HOME!, "outbox", pending()[0]!);
+    expect(statSync(f).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("hook end-to-end against a real relay and git repo", () => {
+  function repo(): string {
+    const dir = tmp("repo");
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-C", dir, ...a], { stdout: "ignore", stderr: "ignore" });
+    git("init", "-q", "-b", "main");
+    git("remote", "add", "origin", "git@github.com:team/repo.git");
+    git("checkout", "-q", "-b", "42-login-page");
+    return dir;
+  }
+
+  test("session lifecycle reaches the relay with branch issue", async () => {
+    const cwd = repo();
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
+    saveToken(token);
+    const sid = crypto.randomUUID();
+    const call = (o: object) => runHook(JSON.stringify({ session_id: sid, cwd, ...o }), { flushBudgetMs: 2000 });
+
+    await call({ hook_event_name: "SessionStart", source: "startup" });
+    await call({ hook_event_name: "UserPromptSubmit", prompt: "work on it" });
+    await call({ hook_event_name: "PreToolUse", tool_name: "Edit", tool_use_id: "a", tool_input: { file_path: join(cwd, "x.ts") } });
+    await call({ hook_event_name: "PostToolUse", tool_name: "Edit", tool_use_id: "a", tool_input: { file_path: join(cwd, "x.ts") } });
+    const stop = await call({ hook_event_name: "Stop", stop_hook_active: false });
+    expect(JSON.parse(stop.stdout!).decision).toBe("block");
+    await call({ hook_event_name: "PostToolUse", tool_name: "mcp__amp__publish_summary", tool_use_id: "b", tool_input: { done: "x", open: "y", next_step: "z" } });
+    const stop2 = await call({ hook_event_name: "Stop", stop_hook_active: true });
+    expect(stop2.stdout).toBeUndefined();
+    await call({ hook_event_name: "SessionEnd", reason: "other" });
+
+    const s = db.query("SELECT issue, issue_source, branch, status FROM sessions WHERE session_id = ?").get(sid);
+    expect(s).toEqual({ issue: 42, issue_source: "branch", branch: "42-login-page", status: "ended" });
+    const types = (db.query("SELECT type FROM events WHERE session_id = ? ORDER BY seq").all(sid) as { type: string }[]).map((r) => r.type);
+    expect(types).toEqual(["session.started", "tool.started", "tool.succeeded", "session.idle", "tool.succeeded", "summary.published", "session.idle", "session.ended"]);
+    // no absolute paths in stored events
+    const bodies = (db.query("SELECT body FROM events WHERE session_id = ?").all(sid) as { body: string }[]).map((r) => r.body).join("\n");
+    expect(bodies).not.toContain(cwd);
+    expect(pending()).toHaveLength(0);
+  });
+
+  test("disconnected (emergency brake) and foreign repos send nothing", async () => {
+    const cwd = repo();
+    saveToken(token);
+    const before = count();
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: true, require_summary: true });
+    await runHook(JSON.stringify({ session_id: crypto.randomUUID(), cwd, hook_event_name: "SessionStart", source: "startup" }));
+    saveConfig({ relay_url: relayUrl, projects: ["github.com/other/repo"], disconnected: false, require_summary: true });
+    await runHook(JSON.stringify({ session_id: crypto.randomUUID(), cwd, hook_event_name: "SessionStart", source: "startup" }));
+    expect(count()).toBe(before);
+  });
+
+  test("garbage input never throws", async () => {
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
+    saveToken(token);
+    expect(await runHook("not json")).toEqual({});
+    expect(await runHook(JSON.stringify({ hook_event_name: "Stop" }))).toEqual({});
+  });
+});
+
+describe("install into user settings (E3)", () => {
+  test("merges with existing hooks, is idempotent and fully reversible", async () => {
+    const home = tmp("claude");
+    const settings = join(home, "settings.json");
+    process.env.AMP_CLAUDE_SETTINGS = settings;
+    const original = { model: "opus", hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "/usr/local/bin/my-guard" }] }] } };
+    writeFileSync(settings, JSON.stringify(original));
+
+    await install({ relayUrl, token, project, verify: true });
+    await install({ relayUrl, token, project, verify: true }); // twice → still one handler per event
+    const s = JSON.parse(readFileSync(settings, "utf8"));
+    expect(s.model).toBe("opus");
+    expect(s.hooks.PreToolUse).toHaveLength(2);
+    expect(s.hooks.PreToolUse[0].hooks[0].command).toBe("/usr/local/bin/my-guard");
+    expect(s.hooks.Stop[0].hooks[0].command).toBe(hookCommand());
+    expect(existsSync(`${settings}.amp-backup`)).toBe(true);
+    expect(statSync(join(process.env.AMP_HOME!, "token")).mode & 0o777).toBe(0o600);
+
+    uninstall(true);
+    expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(original);
+    expect(existsSync(join(process.env.AMP_HOME!, "token"))).toBe(false);
+    delete process.env.AMP_CLAUDE_SETTINGS;
+  });
+
+  test("refuses a wrong token, http to remote hosts, and unreadable settings", async () => {
+    await expect(install({ relayUrl, token: "amp_wrongwrongwrongwrongwrong", project })).rejects.toThrow("refused");
+    await expect(install({ relayUrl: "http://example.org", token, project })).rejects.toThrow("https");
+    const settings = join(tmp("claude"), "settings.json");
+    writeFileSync(settings, "{ not json");
+    process.env.AMP_CLAUDE_SETTINGS = settings;
+    await expect(install({ relayUrl, token, project })).rejects.toThrow();
+    expect(readFileSync(settings, "utf8")).toBe("{ not json");
+    delete process.env.AMP_CLAUDE_SETTINGS;
+  });
+
+  test("helpers keep foreign hooks", () => {
+    const s = { hooks: { Stop: [{ hooks: [{ type: "command", command: "other" }] }] } };
+    expect(withoutOurHooks(withOurHooks(s))).toEqual(s);
+  });
+});

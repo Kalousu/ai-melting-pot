@@ -71,7 +71,8 @@ function updateSession(db: Database, identity: Identity, e: StoredEvent): void {
     | { branch: string | null; issue: number | null; issue_source: IssueSource | null }
     | null;
 
-  const branch = e.type === "session.started" ? (e.payload.branch ?? cur?.branch ?? null) : (cur?.branch ?? null);
+  const branch =
+    e.type === "session.started" || e.type === "session.idle" ? (e.payload.branch ?? cur?.branch ?? null) : (cur?.branch ?? null);
   let issue = cur?.issue ?? null;
   let source: IssueSource | null = cur?.issue_source ?? null;
   if (source !== "manual") {

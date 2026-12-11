@@ -30,6 +30,7 @@ export const payloadSchemas = {
   }),
   "session.idle": z.strictObject({
     summary_requested: z.boolean(),
+    branch: branchName.optional(), // branch may change during a session (agent creates it)
   }),
   "session.ended": z.strictObject({
     reason: shortText,

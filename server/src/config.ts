@@ -12,6 +12,7 @@ export type Config = {
     pollMinutes: number;
   };
   devLogin: boolean; // local development only: allows /auth/dev?login=<enabled login>
+  retentionDays: number; // events older than this are deleted; 0 = keep (open decision, 07)
 };
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -33,5 +34,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       pollMinutes: Number(env.GITHUB_POLL_MINUTES ?? 5),
     },
     devLogin,
+    retentionDays: Number(env.AMP_RETENTION_DAYS ?? 90),
   };
 }

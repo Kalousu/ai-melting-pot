@@ -16,6 +16,7 @@ import {
 } from "../auth.ts";
 import type { Config } from "../config.ts";
 import { HttpError, error, json, readJson } from "../http.ts";
+import { issueMappingRate } from "../maintenance.ts";
 import { presence } from "../presence.ts";
 import { assignIssueManually } from "../rules/issue-mapping.ts";
 import type { DashboardServerMessage } from "@amp/shared";
@@ -124,6 +125,11 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       const after = Math.max(0, Number(url.searchParams.get("after") ?? 0) || 0);
       const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit") ?? 500) || 500));
       return json(readEvents(db, after, limit));
+    }
+    if (p === "/api/stats" && req.method === "GET") {
+      me(req);
+      // team level only, no per-person numbers (10_Arbeitsregeln: no ranking of individuals)
+      return json({ issue_mapping_7d: issueMappingRate(db, 7, app.ctx.now()) });
     }
     if (p === "/api/issues" && req.method === "GET") {
       me(req);

@@ -5,6 +5,7 @@ import { createApp, type WsData } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";
 import { startPolling } from "./github/poll.ts";
+import { startMaintenance } from "./maintenance.ts";
 import { githubWebhookRoute } from "./github/webhook.ts";
 import { buildAssets } from "./web/assets.ts";
 import { dashboardRoutes } from "./web/routes.ts";
@@ -12,6 +13,7 @@ import { dashboardRoutes } from "./web/routes.ts";
 const cfg = loadConfig();
 mkdirSync(dirname(cfg.dbPath), { recursive: true });
 const db = openDb(cfg.dbPath);
+startMaintenance(db, cfg.retentionDays);
 
 let server: ReturnType<typeof Bun.serve<WsData>> | null = null;
 const app = createApp({

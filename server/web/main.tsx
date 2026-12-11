@@ -182,6 +182,7 @@ function App() {
         </ul>
       </section>
 
+      <Stats />
       <Setup />
     </div>
   );
@@ -293,6 +294,19 @@ function GroupCard({ g }: { g: IssueGroup }) {
         </div>
       )}
     </div>
+  );
+}
+
+function Stats() {
+  const [s, setS] = useState<{ issue_mapping_7d: { mapped: number; total: number; rate: number | null } } | null>(null);
+  useEffect(() => {
+    api<typeof s>("/api/stats").then(setS).catch(() => {});
+  }, []);
+  if (!s || s.issue_mapping_7d.rate === null) return null;
+  return (
+    <p className="muted stats">
+      Issue-Zuordnung (Team, 7 Tage): {Math.round(s.issue_mapping_7d.rate * 100)} % der Agenten-Aktivität ({s.issue_mapping_7d.mapped} von {s.issue_mapping_7d.total} Werkzeugaufrufen)
+    </p>
   );
 }
 

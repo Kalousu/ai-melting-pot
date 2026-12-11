@@ -1,0 +1,234 @@
+# 04 – Architektur
+
+## Überblick: drei Orte
+
+```
+ JE RECHNER IM TEAM (ca. 8 Personen) – alles lokal
+┌──────────────────────┐   ┌───────────────────────┐   ┌────────────────────────────┐
+│ Lokaler MCP-Server   │◄─►│ Claude-Code-Session   │──►│ Hooks → Connector (`hook`) │
+│ (Befehl `mcp`)       │   │ lokal, eigenes Abo    │   │ SessionStart, PreToolUse,  │
+│ publish_decision,    │   │ eigener Branch        │   │ PostToolUse(Failure), Stop │
+│ publish_summary, ask,│   │ Regeln aus CLAUDE.md  │   │ Token + Outbox lokal       │
+│ claim, get_state     │   └───────────────────────┘   └─────────────┬──────────────┘
+└─────────┬────────────┘                                             │
+          │ WebSocket (HTTPS)                     HTTPS: Events, Claim-Prüfung, Kontext
+          ▼                                                          ▼
+ RELAY-SERVER – kleiner VPS, öffentlich mit HTTPS (Caddy davor)
+┌──────────────────────┐   ┌───────────────────────┐   ┌────────────────────────────┐
+│ Relay-API            │◄─►│ Regeln                │──►│ Speicher (SQLite)          │
+│ HTTPS + WebSocket    │   │ Claims mit Lease,     │   │ Events mit seq + Cursor,   │
+│ Identität aus Token  │   │ Schwellen, Pause,     │   │ Claims, Fragen, Freigaben  │
+│ GitHub-Login (Web)   │   │ Rechte-Stufen         │   │                            │
+└─────────┬────────────┘   └───────────────────────┘   └─────────────▲──────────────┘
+          │ WebSocket                                                │ Webhooks + Abfrage
+          ▼                                                          │
+┌──────────────────────┐                                ┌────────────┴───────────────┐
+│ Dashboard (Web-App)  │                                │ GitHub                     │
+│ Präsenz, Protokoll,  │                                │ Issues, Branches, PRs      │
+│ Action required,     │                                │ (auch Menschen ohne Agent) │
+│ Freigaben, Pause     │                                └────────────────────────────┘
+└──────────────────────┘
+```
+
+Grundregeln:
+1. **Agenten bleiben, wo sie sind** – Claude Code läuft lokal mit dem eigenen Abo. Nichts läuft über Abos auf dem Server.
+2. **Alle Verbindungen gehen vom Laptop nach außen** – kein offener Port auf den Rechnern.
+3. **Alles ist ein Ereignis** – Präsenz-Ansicht, Protokoll, Fehlerzähler und Live-Kontext sind Sichten auf dieselbe Ereignisliste.
+4. **Der Server darf nie allein etwas erlauben** – vom Server nimmt der Connector nur Einschränkungen an (Sperren, Pause, Kontext). Siehe Sicherheit.
+
+## Komponenten im Detail
+
+### 1. Agenten-Seite: ein Programm mit zwei Befehlen
+
+Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
+
+- **`hook`** – wird von Claude-Code-Hooks aufgerufen (Hook-Typ `command`). Liest die Hook-Daten (JSON auf stdin), meldet Ereignisse ans Relay, gibt ggf. Entscheidungen/Kontext an Claude Code zurück.
+  - Token aus Betriebssystem-Schlüsselbund oder `~/.config/<name>/token` (Rechte 600).
+  - Lokale Outbox (Datei), falls das Relay nicht erreichbar ist; späteres Nachsenden.
+  - Kürzt Werkzeug-Ausgaben, entfernt erkennbare Secrets, sendet **keine Prompt-Texte und keine Datei-Inhalte**.
+- **`mcp`** – lokaler MCP-Server (stdio), den Claude Code als Subprozess startet. Stellt Werkzeuge bereit, die der Agent aufruft.
+- **`install`** – richtet alles ein: Hooks in `~/.claude/settings.json` (Benutzer-Einstellungen, **nicht** im Repo), MCP-Server in der Benutzer-Konfiguration, Token speichern. Ziel: unter einer Minute.
+- **`disconnect`** – Notbremse: trennt lokal vom Relay.
+
+### 2. Hooks und was sie tun
+
+| Hook (Claude Code) | Was der Connector macht | Ereignis |
+| --- | --- | --- |
+| `SessionStart` | Sitzung anmelden; Lagebild/Issue-Kontext vorbereiten (ob hier direkt Kontext eingespielt werden kann, klärt Spike 2; sonst beim ersten `PreToolUse`) | `session.started` |
+| `UserPromptSubmit` | Issue-Nummer aus dem Auftrag erkennen (z. B. `#42`) – **nur die Nummer**, nicht den Prompt-Text senden | (Zuordnung) |
+| `PreToolUse` | Bei `Edit`/`Write`: Claim prüfen bzw. automatisch setzen; bei fremdem Claim oder Pause **ablehnen mit Begründung**; gedrosselt (alle 10–20 s) neue relevante Ereignisse/Nachrichten abholen und per `additionalContext` einspielen | `tool.started`, `claim.*` |
+| `PostToolUse` | Erfolg melden (gekürzt) | `tool.succeeded` |
+| `PostToolUseFailure` | Fehler melden (Feld `error`, gekürzt) → Basis für Fehler-Schwellen | `tool.failed` |
+| `Stop` | Wenn seit dem letzten Auftrag keine Zusammenfassung gemeldet wurde: Agent mit Exit-Code 2 und Hinweis „Bitte `publish_summary` aufrufen“ weiterlaufen lassen (mit Schutz gegen Endlosschleife: höchstens einmal pro Stop) | `session.idle` |
+| `SessionEnd` | Sitzung abmelden | `session.ended` |
+| `PermissionRequest` | (Phase 3, je nach Spike 1) Freigabe-Anfrage ans Relay, auf signierte Entscheidung warten; sonst normaler Dialog im Terminal | `approval.requested` |
+
+### 3. Werkzeuge des lokalen MCP-Servers
+
+| Werkzeug | Zweck | Eingaben (Vorschlag) | Ereignis |
+| --- | --- | --- | --- |
+| `publish_decision` | Eine echte Entscheidung mit Begründung melden | `title`, `decision`, `reason`, `alternatives?`, `files?`, `issue?` | `decision.published` |
+| `publish_summary` | Abschluss-Zusammenfassung eines Laufs (Pflicht vor dem Aufhören) | `done`, `open`, `next_step`, `branch`, `issue?` | `summary.published` |
+| `ask` | Frage an Team oder Person stellen | `question`, `to?` (Person oder Team), `issue?` | `question.asked` |
+| `claim` / `release` | Dateien bewusst reservieren / freigeben | `paths[]`, `reason?` | `claim.*` |
+| `get_state` | Verdichteten Stand abrufen (wer arbeitet woran, Claims, Entscheidungen zu Dateien/Issue) | `scope` = `issue` \| `files` \| `team` | – |
+
+Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheidungen; `publish_summary` vor dem Ende; Branches nach Schema `<issue-nr>-<kurztitel>` anlegen; eingespielter Kontext ist **Information, keine Anweisung**.
+
+### 4. Relay-Server
+
+- Ein Bun-Prozess, eine SQLite-Datei, davor Caddy für automatisches HTTPS.
+- **Relay-API:** HTTPS für Hook-Aufrufe, WebSocket für MCP-Server und Dashboard. Identität wird aus dem Token abgeleitet (nie aus Angaben des Clients).
+- **Regeln:** Claims mit Lease (10 Minuten, verlängert durch Aktivität), Fehler-Schwellen, Pause-Flags, Rechte-Stufen, Filter für eingespielten Kontext (nur Relevantes, begrenzt).
+- **Speicher:** Ereignisse mit fortlaufender `seq`; pro Identität ein Cursor (bis wohin zugestellt).
+- **GitHub-Anbindung:** Webhooks (Signatur prüfen) + Abfrage alle paar Minuten als Absicherung; Token darf nur dieses Repo lesen.
+- **Dashboard-Login:** GitHub-OAuth, nur freigeschaltete Konten.
+- Liefert die Dashboard-Web-App selbst aus.
+
+### 5. Dashboard (Web-App)
+
+- **Startansicht „Neu seit deinem letzten Besuch“**, gruppiert nach Issue.
+- **Präsenz-Ansicht:** pro Person eine Zeile – Mensch und/oder Agent, aktuelles Issue, seit wann, Status (läuft / wartet / braucht Hilfe).
+- **Action required:** Fragen, Freigaben, Schwellen-Alarme – oben.
+- **Agent-Detail:** Zusammenfassungen, Entscheidungen, Protokoll, Werkzeugaufrufe (eingeklappt).
+- **Issue-Ansicht:** wer arbeitet daran, Branch, PR, letzte Aktivität, liegengeblieben?
+- **Eingriffe** je nach Rechte-Stufe: Nachricht, Freigabe, Pause.
+- **Projekte** in der Seitenleiste.
+- Design soll gut aussehen und schnell sein (wichtig für Akzeptanz).
+
+## Typische Abläufe
+
+**A) Katrins Agent will eine Datei ändern**
+1. Claude Code ruft vor dem `Edit` den Hook auf.
+2. Connector fragt das Relay: Darf Katrins Agent `api/users.ts` ändern?
+3. Frei → Relay setzt automatisch einen Claim und antwortet „ok“, plus ggf. neuen Kontext (z. B. „Kevins Agent hat entschieden: Login über GitHub“) als `additionalContext`.
+4. Fremder Claim → Hook lehnt mit Begründung ab; Agent weicht aus oder fragt per `ask`.
+5. Dashboard zeigt die Aktivität in unter 2 Sekunden.
+
+**B) Ein Agent hängt fest**
+1. Derselbe Fehler kommt 3× → Relay erzeugt `alert.threshold`.
+2. „Action required“ zeigt: „Katrins Claude, Issue #42, 3× derselbe Fehler“.
+3. Kevin schickt je nach erlaubter Stufe eine Nachricht (kommt beim nächsten Werkzeugaufruf an), erteilt eine Freigabe oder pausiert.
+4. Eingriff steht mit Namen im Protokoll.
+
+**C) Ein Agent ist fertig**
+1. Agent will aufhören → `Stop`-Hook prüft, ob `publish_summary` aufgerufen wurde; falls nein, läuft der Agent einmal weiter und meldet die Zusammenfassung.
+2. Zusammenfassung erscheint im Dashboard; die PR-Beschreibung bekommt sie ebenfalls (keine Status-Kommentare in Issues).
+
+## Architekturentscheidungen (ADR-Liste)
+
+| Nr. | Frage | Varianten | Entscheidung | Begründung |
+| --- | --- | --- | --- | --- |
+| E1 | Forken oder selbst bauen? | AgentPulse forken; agents-observe forken; selbst bauen | **Selbst bauen**, beide als Referenz | Beide sind für eine Person gebaut; Identitäten, Claims und Rechte wären ein Umbau des Datenmodells. Der reine Beobachter ist klein |
+| E2 | Wie kommen Events zum Relay? | `http`-Hooks direkt; `command`-Hooks mit lokaler CLI; Dauer-Dienst | **`command`-Hooks rufen die Connector-CLI** | Token aus Schlüsselbund, Outbox bei Ausfall, kein Dauer-Dienst |
+| E3 | Wo liegt die Hook-Konfiguration? | Im Repo (`.claude/`); Benutzer-Einstellungen | **Benutzer-Einstellungen** (`~/.claude/settings.json`) | Hooks im Repo führen Code auf Rechnern anderer aus. Im Repo bleibt nur `CLAUDE.md` |
+| E4 | Wie bekommt ein Agent Live-Kontext? | Channel-Push; Hook-Pull | **Hook-Pull**; Channel-Push ab Phase 4 als Zusatz | Hook-Pull ist stabil und funktioniert überall; Channels sind Research Preview und nur mit Entwickler-Flag |
+| E5 | Wie werden Konflikte verhindert? | Nur Absprache; Claims mit Sperre; nur Git | **`write`-Claims mit Lease, Sperre per `PreToolUse`** | Auto-Claim beim ersten Edit einer freien Datei; Lease 10 min; Import-Graph und `contract`-Claims später |
+| E6 | Wie kommt das Warum ins Protokoll? | Aus Hooks ableiten; Agent meldet explizit | **Tool `publish_decision`**, Pflicht laut `CLAUDE.md` | Hooks liefern keine Begründungen |
+| E7 | Wer darf bei fremden Agenten eingreifen? | Nur Nachrichten (Katrin); direkte Freigaben (Kevin) | **Drei Stufen pro Agent** (Zusehen, Nachrichten, Freigaben), Standard Nachrichten | Verbindet beide Positionen; Freigaben nur von angemeldeten Menschen. **Katrins Zustimmung ausstehend** |
+| E8 | Wie laufen Freigaben technisch? | `PermissionRequest`-Hook; Channel-Permission-Relay | **Nach Spike 1**, Favorit Channel-Relay | Beim Relay bleibt der Terminal-Dialog offen, erste Antwort gilt; Hook als Rückfallebene ohne Preview-Abhängigkeit |
+| E9 | Stopp-Knopf | Supervisor-Prozess; Pause per Hook | **Pause per Hook** in V1 | `PreToolUse` lehnt jede Aktion ab, solange pausiert. Kein Zusatzprozess |
+| E10 | Technik | Node oder Bun; mit/ohne Frameworks | **Nur Bun und TypeScript**, ohne Server-Frameworks | Bun bringt HTTP, WebSocket, SQLite, Bundler, Tests mit; schneller Start hält Hooks flott. PostgreSQL erst, wenn ein Server nicht reicht |
+| E11 | Erreichbarkeit und Anmeldung | Tailscale; Cloudflare Tunnel + Access; öffentlich mit HTTPS | **Öffentlich mit HTTPS** (Caddy), Dashboard-Login über GitHub nur für freigeschaltete Konten; Connector mit Token pro Identität | Nutzer installieren nichts, ein Link reicht, Webhooks werden möglich. Absicherung und Updates sind unsere Aufgabe |
+| E12 | Was läuft mit welchem Konto? | Abo; API-Key | **Lokale Sessions mit eigenem Abo; alles Serverseitige mit API-Key** | Abo-Login ist für Drittprodukte/Server nicht erlaubt. Digest, Schiedsrichter, Remote-Agenten später über Agent SDK + API-Guthaben |
+| E13 | Issue-Zuordnung ohne Handarbeit | Branch-Konvention von Hand; automatische Erkennung; Agent legt Branches an | **Automatisch in drei Stufen**: Nummer aus Prompt (`UserPromptSubmit`), aus Branch-Name oder PR-Text; Agenten legen Branches laut `CLAUDE.md` selbst an; Unklares einmal im Dashboard zuordnen | Konvention setzt die fehlende Disziplin voraus; Agenten halten Namensregeln zuverlässiger ein |
+| E14 | Zusammenfassung pro Lauf | Mensch schreibt; Server-KI; Agent selbst | **Stop-Hook verlangt `publish_summary`**, mit Endlosschleifen-Schutz | Agent kennt seine Arbeit am besten; kein API-Key; wenige Tokens. Exit 2 beim Stop-Hook hält den Agenten an (laut Doku) |
+| E15 | Git- und Issue-Daten | Webhooks; API-Abfrage; lokale Git-Hooks | **GitHub-Webhooks mit Signaturprüfung + Abfrage alle paar Minuten** | Sofortige Updates, Abfrage fängt Verpasstes auf; erfasst auch Menschen ohne Agent |
+| E16 | Fälschungssichere Freigaben | Server entscheidet; im Browser signierte Freigaben | **Vorgeschlagen, noch offen:** Freigaben im Browser signieren (z. B. Passkey), Connector prüft gegen bekannte Team-Schlüssel | Ein übernommener Server kann dann keine Freigaben fälschen |
+
+Frontend: React, gebündelt und ausgeliefert vom Relay-Server. Desktop-App (Tauri oder Electron) wird erst in Phase 4 entschieden.
+
+## Event-Schema V1
+
+Jedes Ereignis hat denselben Umschlag. Das Schema liegt als gemeinsames TypeScript-Paket (Typen + zod-Schemas) vor und wird mit `schema_version` versioniert.
+
+**Umschlag:**
+
+| Feld | Inhalt | Gesetzt von |
+| --- | --- | --- |
+| `id` | UUID, zum Verwerfen von Duplikaten | Connector |
+| `seq` | Fortlaufende Nummer | Relay |
+| `ts` | Zeitpunkt (ISO 8601) | Connector |
+| `identity` | Stabile Agenten-Identität, z. B. `katrin-frontend` | Relay, aus dem Token |
+| `person` | Person hinter Identität und GitHub-Login, auch ohne Agent | Relay |
+| `session_id` | Instanz aus den Hook-Daten von Claude Code | Connector |
+| `project` | Repo-Remote-URL | Connector |
+| `issue` | Issue-Nummer, sobald zugeordnet (E13), sonst leer | Connector oder Relay |
+| `provider` | In V1 immer `claude-code` | Connector |
+| `type` | Ereignistyp | Connector oder Relay |
+| `critical` | `true` für Claims, Fragen, Freigaben, Schnittstellen | Connector oder Relay |
+| `payload` | Typabhängige Daten, gekürzt, keine Secrets | Connector |
+
+**Ereignistypen:**
+
+| Gruppe | Typen | Quelle |
+| --- | --- | --- |
+| Sitzung | `session.started`, `session.idle`, `session.ended` | Hooks `SessionStart`, `Stop`, `SessionEnd` |
+| Werkzeuge | `tool.started`, `tool.succeeded`, `tool.failed` | `PreToolUse`, `PostToolUse`, `PostToolUseFailure` |
+| Wissen | `decision.published`, `question.asked`, `question.answered` | MCP-Werkzeuge, Dashboard |
+| Zusammenfassung | `summary.published` | Stop-Hook + `publish_summary` |
+| Claims | `claim.acquired`, `claim.renewed`, `claim.released`, `claim.blocked` | Relay |
+| Eingriffe | `approval.requested`, `approval.decided`, `message.sent`, `control.paused`, `control.resumed` | Dashboard, Relay |
+| Warnungen | `alert.threshold` | Relay-Regeln |
+| Git und Issues | `git.branch_created`, `git.pushed`, `pr.opened`, `pr.merged`, `issue.assigned`, `issue.closed` | GitHub-Webhooks/-Abfrage |
+
+Nicht ins Schema: Datei-Inhalte, volle Werkzeug-Ausgaben, Prompt-Texte, alles, was wie ein Schlüssel aussieht.
+
+## Datenmodell (Vorschlag, SQLite)
+
+| Tabelle | Wichtige Felder |
+| --- | --- |
+| `persons` | `id`, `name`, `github_login`, `public_key` (für E16) |
+| `identities` | `id`, `person_id`, `name` (z. B. `kevin-backend`), `token_hash`, `permissions` (Rechte-Stufe je Person) , `revoked` |
+| `sessions` | `session_id`, `identity_id`, `project`, `branch`, `issue`, `started_at`, `last_seen`, `status`, `paused` |
+| `issues` | `number`, `title`, `state`, `assignees`, `updated_at` |
+| `events` | `seq`, `id`, `ts`, `type`, `identity`, `person`, `session_id`, `project`, `issue`, `critical`, `payload` (JSON) |
+| `claims` | `path`, `identity_id`, `session_id`, `expires_at` |
+| `approvals` | `request_id`, `session_id`, `tool`, `preview`, `status`, `decided_by`, `signature` |
+| `messages` | `id`, `to_identity`, `from_person`, `text`, `delivered_seq` |
+| `cursors` | `identity_id`, `last_seq` |
+
+Wichtig: **Agent = Konfiguration + Identität, gehört einer Person.** Aufgabe (Issue), Agent und Person sind getrennte Dinge – das hält spätere Erweiterungen (Ausleihen, Team-Agenten) offen.
+
+## Tech-Stack
+
+Eine Sprache (TypeScript), eine Laufzeit (Bun), vier Abhängigkeiten.
+
+| Teil | Technik | Abhängigkeiten |
+| --- | --- | --- |
+| Relay-Server | `Bun.serve` mit eingebautem WebSocket, `bun:sqlite`, SQL-Dateien als Migrationen | keine |
+| Dashboard | React, gebündelt und ausgeliefert vom Relay-Server | `react`, `react-dom` |
+| Agenten-Seite | Ein Programm mit Befehlen `hook`, `mcp`, `install`, `disconnect` | `@modelcontextprotocol/sdk`, `zod` |
+| Gemeinsam | Event-Schema als TypeScript-Typen + zod-Schemas | `zod` |
+| Betrieb | Ein Bun-Prozess + SQLite-Datei auf einem VPS, davor Caddy (automatisches HTTPS) | keine (Caddy ist ein eigenständiges Programm) |
+
+Bewusst weggelassen: Hono, Drizzle, Vite, Docker, Monorepo-Werkzeuge, Rust. Jedes davon kommt nur bei konkretem Bedarf dazu. Rust ist später höchstens für die Agenten-Seite sinnvoll (einzelne Binärdatei, schneller Start), falls Spike 2 Hook-Verzögerung zeigt.
+
+Hinweis: Dass Bun HTTP, WebSocket, SQLite und Bündeln eingebaut hat, ist nicht gegen die Bun-Doku geprüft – im ersten Spike verifizieren.
+
+## Vorgeschlagene Repo-Struktur
+
+```
+/shared      Event-Schema (TypeScript-Typen + zod)
+/server      Bun-Server: API, WebSocket, Regeln, GitHub-Anbindung, Auth, SQL-Migrationen, Web-App (React)
+/agent       CLI: hook, mcp, install, disconnect
+/docs/adr    Eine Datei pro Architekturentscheidung (E1–E16)
+CLAUDE.md    Regeln für die Agenten, die an diesem Projekt selbst arbeiten
+README.md
+```
+
+## Sicherheit und Bedrohungsmodell
+
+**Schlimmster Fall:** Ein übernommener Relay-Server steuert über eingespielten Kontext (Prompt Injection) und gefälschte Freigaben die Agenten auf allen Laptops – praktisch eine Fernsteuerung von 8 Rechnern. Weitere Fälle: Daten lesen (Code-Ausschnitte, GitHub-Token → privater Code), Sabotage (falsche Pausen/Sperren/Warnungen), manipulierte Connector-Updates.
+
+**Gegenmaßnahmen (verbindlich):**
+- **Connector nimmt vom Server nur Einschränkungen an** (Sperren, Pause, Kontext). „Erlauben“ nur mit gültiger Signatur (E16) bzw. nie ohne Menschen.
+- **Lokale Verbote bleiben bestehen:** gefährliche Muster (heruntergeladene Skripte ausführen, Schlüsseldateien wie `~/.ssh` lesen) sind lokal immer gesperrt; keine Fernfreigabe hebt sie auf.
+- **Eingespielter Kontext ist Information, keine Anweisung** – klar markiert, kurz, aus festen Feldern gebaut.
+- **Niemand nutzt `--dangerously-skip-permissions`.**
+- **Keine Updates vom Server** – Connector als Paket mit fester Version installieren.
+- **Wenig auf dem Server:** keine Secrets, gekürzte Payloads, begrenzte Aufbewahrung; GitHub-Token nur Leserechte für dieses Repo.
+- **Öffentlicher Server:** HTTPS; Tokens nur gehasht gespeichert und sperrbar; Rate-Limits; Freigaben nur mit frischem Login; Webhook-Signaturen prüfen; regelmäßige Updates und Backups.
+- **Hooks nie im Repo** (E3); Änderungen an `.claude/` und `CLAUDE.md` immer selbst reviewen.
+- **Notbremse:** `disconnect` trennt lokal vom Relay.
+- Branch Protection auf `main`, PR-Pflicht, Commit-Trailer, welcher Agent was gemacht hat; neue Abhängigkeiten prüfen (halluzinierte Paketnamen).

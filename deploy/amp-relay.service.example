@@ -1,0 +1,20 @@
+# /etc/systemd/system/amp-relay.service
+[Unit]
+Description=Team dashboard relay (Bun)
+After=network-online.target
+
+[Service]
+User=amp
+WorkingDirectory=/opt/amp
+# secrets live in this file (mode 600, owned by root), never in the repo
+EnvironmentFile=/etc/amp/relay.env
+ExecStart=/home/amp/.bun/bin/bun server/src/main.ts
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/amp/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

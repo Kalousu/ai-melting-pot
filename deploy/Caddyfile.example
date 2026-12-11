@@ -1,0 +1,13 @@
+# Caddy terminates HTTPS (automatic certificates) and forwards to the relay on localhost (E11).
+dashboard.example.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8787
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	# request body limit (the relay also enforces its own limits)
+	request_body {
+		max_size 6MB
+	}
+}

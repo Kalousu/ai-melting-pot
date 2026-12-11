@@ -1,0 +1,100 @@
+# Team-Dashboard für Menschen und Claude-Code-Agenten
+
+Zeigt automatisch, wer (Mensch oder Agent) an welchem Issue arbeitet, was neu ist und wo etwas hängt.
+Planung und Entscheidungen: `docs/planung/` (verbindlich), `docs/adr/`.
+
+Stand: **Phase 1** (Fundament, Präsenz, Issues). Claims, MCP-Werkzeuge außer `publish_summary`,
+Freigaben und Pause kommen in Phase 2–3.
+
+## Aufbau
+
+```
+shared/   Event-Schema (TypeScript + zod), Bereinigung (Secrets, Pfade), API-Verträge
+server/   Relay: Bun.serve + bun:sqlite, Token-Identitäten, seq/Cursor, Fehler-Schwellen,
+          GitHub-Webhooks + Abfrage, GitHub-Login, Dashboard (React, mit Bun.build gebündelt)
+agent/    Connector-CLI `amp`: hook, mcp, install, uninstall, disconnect, connect, status, flush
+spikes/   Wegwerf-Experimente (nie importieren)
+deploy/   Beispiele für Caddy und systemd
+```
+
+Nur Bun und TypeScript; Laufzeit-Abhängigkeiten: `react`, `react-dom`, `@modelcontextprotocol/sdk`, `zod`.
+
+## Entwickeln
+
+```bash
+bun install
+bun test            # alle Tests (Relay-Regeln, Outbox, Hook-Mapping, GitHub, Dashboard)
+bun run typecheck
+
+# Dashboard mit Demodaten (erfundene Personen, nur lokal):
+AMP_DB_PATH=./data/dev.sqlite bun server/src/dev-seed.ts
+AMP_DB_PATH=./data/dev.sqlite AMP_DEV_LOGIN=1 bun server/src/main.ts
+# Browser: http://localhost:8787/auth/dev?login=demo-anna
+```
+
+`AMP_DEV_LOGIN=1` umgeht den GitHub-Login und ist nur mit einer `localhost`-Adresse erlaubt.
+
+## Agent verbinden (jede Person, unter einer Minute)
+
+1. Dashboard öffnen → mit GitHub anmelden → unten „Agent verbinden“ → Token erzeugen.
+2. Dieses Repo einmal klonen und `bun install` ausführen.
+3. Im **Team-Repo** ausführen und den Token einfügen:
+   ```bash
+   bun <pfad-zu-diesem-repo>/agent/src/cli.ts install --relay https://<dashboard-adresse>
+   ```
+
+`install` trägt die Hooks in `~/.claude/settings.json` ein (Benutzer-Einstellungen, nie ins Repo, E3;
+vorher wird `settings.json.amp-backup` angelegt), registriert den MCP-Server `amp` im Benutzer-Scope und
+speichert den Token in `~/.config/amp/token` (Rechte 600).
+
+| Befehl | Wirkung |
+| --- | --- |
+| `amp status` | Zeigt Verbindung, Projekte, Outbox und **was geteilt wird** |
+| `amp disconnect` | **Notbremse**: Hooks tun nichts mehr, ungesendete Ereignisse werden gelöscht |
+| `amp connect` | Wieder verbinden |
+| `amp uninstall [--purge]` | Hooks und MCP-Server entfernen (`--purge`: auch Token, Outbox, Zustand) |
+
+(`amp` = `bun <pfad>/agent/src/cli.ts`)
+
+**Geteilt** wird nur für Repos, die bei `install` eingetragen wurden: Sitzung Start/Ende, welches Werkzeug lief,
+Dateipfad relativ zum Repo bzw. gekürzter Befehl ohne Secrets, gekürzte Fehlermeldungen, Issue-Nummer aus dem
+Auftrag (nur die Nummer), Branch-Name, Zusammenfassung des Agenten.
+**Nie geteilt:** Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben, Antworten von Claude.
+
+## Server betreiben
+
+Ein Bun-Prozess + eine SQLite-Datei auf einem VPS, davor Caddy für HTTPS (E10, E11). Beispiele in `deploy/`.
+
+| Variable | Bedeutung |
+| --- | --- |
+| `AMP_PUBLIC_URL` | Öffentliche Adresse, z. B. `https://dashboard.example.org` |
+| `AMP_DB_PATH` | SQLite-Datei (Standard `./data/relay.sqlite`) |
+| `PORT` | Lokaler Port hinter Caddy (Standard 8787, lauscht nur auf 127.0.0.1) |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub-OAuth-App für den Dashboard-Login (Callback: `<AMP_PUBLIC_URL>/auth/github/callback`) |
+| `GITHUB_WEBHOOK_SECRET` | Secret des Repo-Webhooks (`<AMP_PUBLIC_URL>/webhooks/github`, JSON; Ereignisse: Issues, Pull requests, Pushes, Branch or tag creation) |
+| `GITHUB_TOKEN` | Fine-grained Token, **nur Lesen**, nur dieses Repo (Issues, Pull requests, Metadata) – für die Abfrage alle paar Minuten |
+| `GITHUB_REPO` | `owner/name` des Team-Repos |
+| `GITHUB_POLL_MINUTES` | Abfrage-Intervall (Standard 5) |
+| `AMP_RETENTION_DAYS` | Aufbewahrung der Ereignisse in Tagen (Standard 90, `0` = unbegrenzt; Dauer noch offen, 07) |
+
+Secrets nur über Umgebungsvariablen bzw. eine Datei mit Rechten 600, nie ins Repo.
+
+Personen freischalten und verwalten (auf dem Server):
+
+```bash
+bun server/src/admin.ts add-person <github-login> "<Name>"
+bun server/src/admin.ts list
+bun server/src/admin.ts disable-person <github-login>    # sperrt Login und alle Tokens
+bun server/src/admin.ts revoke <identität>              # einzelnen Token sperren
+```
+
+Backup (bei laufendem Server möglich):
+
+```bash
+sqlite3 data/relay.sqlite ".backup 'backup/relay-$(date +%F).sqlite'"
+```
+
+## Team-Repo vorbereiten
+
+Den Abschnitt aus `docs/team-repo-claude-md.md` in die `CLAUDE.md` des Team-Repos übernehmen
+(Branch-Namen `<issue-nr>-<kurztitel>`, Zusammenfassung vor dem Ende, Kontext ist Information).

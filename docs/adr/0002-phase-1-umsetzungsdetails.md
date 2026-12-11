@@ -1,0 +1,40 @@
+# ADR 0002 – Phase 1: Umsetzungsdetails zur Bestätigung
+
+- **Status:** Vorgeschlagen – umgesetzt, wartet auf Kevins Bestätigung (jeder Punkt ist einzeln umkehrbar)
+- **Datum:** 12.12.2026
+- **Phase:** 1
+- **Kontext:** Beim Bau von `shared/`, `server/` und `agent/` waren Details zu entscheiden, die die Planung offen lässt. Keine der Entscheidungen E1–E16 wurde geändert. Wo eine Entscheidung eine Planungsregel berührt, steht das dabei.
+
+## Entscheidungen
+
+| Nr. | Frage | Umgesetzt | Begründung | Alternative |
+| --- | --- | --- | --- | --- |
+| D1 | Wie kommt `summary.published` zum Relay, obwohl der MCP-Server die `session_id` nicht kennt? | Der MCP-Server `amp` hat in Phase 1 nur das Werkzeug `publish_summary` und sendet selbst nichts. Der `PostToolUse`-Hook sieht die Eingabe von `mcp__amp__publish_summary` und schickt das bereinigte Ereignis mit der richtigen `session_id`. | Kein zweiter Netzweg, keine Zuordnungsprobleme; im echten Lauf geprüft | MCP-Server meldet selbst (braucht Session-Zuordnung) |
+| D2 | Wann verlangt der Stop-Hook eine Zusammenfassung? | Nur wenn seit dem letzten Auftrag ein ändernder Werkzeugaufruf lief (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Bash`) | Reine Fragen ohne Arbeit erzeugen keine Pflicht-Zusammenfassung (A6). Abnahmekriterium „jeder Lauf endet mit Zusammenfassung“ gilt damit für **Arbeits**-Läufe | Immer verlangen |
+| D3 | Welche Repos meldet der Connector? | Nur Repos, deren normalisierte Remote-URL bei `install` in `projects` eingetragen wurde; alles andere wird nicht gemeldet | Freiwilligkeit und Transparenz (A4): private Projekte bleiben privat | Alle Git-Repos melden |
+| D4 | Fehler, die kein Hook meldet (V3) | Umgesetzt **ohne eigenen Folge-Spike**: Transkript wird bei `PreToolUse` und `Stop` ab dem letzten Byte-Offset nach `tool_result` mit `is_error` durchsucht; Abbrüche durch den Nutzer werden ignoriert; Doppelmeldungen per `tool_use_id` verhindert. Im echten Lauf geprüft (fehlgeschlagenes `Edit` erkannt, `detected_by: transcript`) | Das Transkript-Format wurde aus den Spike-Läufen gelesen; der echte Lauf bestätigt es | Eigener Spike vorher (war in ADR 0001 vorgesehen) |
+| D5 | Welche Pfade verlassen den Rechner? | Dateipfade nur relativ zum Repo; Pfade außerhalb werden zu `(outside repo)`; in Befehlen, Fehlern und Zusammenfassungen werden Repo-Wurzel und Home-Verzeichnis durch `.` bzw. `~` ersetzt | Home-Pfade verraten Benutzernamen | – |
+| D6 | GitHub-Logins von Personen außerhalb des Teams | Werden nicht gespeichert (nur Logins aus der Tabelle `persons`) | Keine Daten über Außenstehende | Alle Logins speichern |
+| D7 | Webhook und Abfrage melden dieselbe Tatsache | Feste IDs aus dem Inhalt (z. B. `pr.opened` + Repo + PR-Nummer) → doppelte Meldungen verwirft das bestehende Dedup | Keine zweite Dedup-Logik nötig | Delivery-ID speichern |
+| D8 | Identitäten und Token | Jede Person erzeugt im Dashboard eigene Identitäten `<login>-<name>`; erneutes Erzeugen ersetzt den Token (alter sofort ungültig). Der Admin kann weiter per `admin.ts` anlegen und sperren | Einrichtung in unter einer Minute (A4) ohne Admin | Nur der Admin vergibt Token |
+| D9 | Wer darf die Issue-Zuordnung einer Sitzung korrigieren? | Nur die Person, der die Sitzung gehört; „manuell“ wird nie automatisch überschrieben | Keine Eingriffe in fremde Agenten vor Phase 3 (E7) | Alle Teammitglieder |
+| D10 | GitHub-Aktivität in der Präsenz | Nur bei Personen **ohne** sichtbaren Agenten | Eine Zeile pro Person, wenig Rauschen (A6); A3 bleibt erfüllt | Immer anzeigen |
+| D11 | Aufbewahrung | Standard **90 Tage**, per `AMP_RETENTION_DAYS` änderbar; abgelaufene Login-Sitzungen werden gelöscht | Sicherheitsregel „begrenzte Aufbewahrung“; die Dauer ist in 07 noch offen | 30 Tage / unbegrenzt |
+| D12 | Fehler-Schwellen | „Derselbe Fehler“ = gleiche normalisierte Signatur, **3× in 15 min** pro Sitzung; zusätzlich **5 beliebige Fehler in 5 min**; Abbrüche zählen nicht; pro Regel höchstens eine Warnung je Zeitfenster. Die Warnung bleibt sichtbar bis zur nächsten Zusammenfassung oder zum Sitzungsende | Feste Schwellen laut Anforderung 6 | Andere Werte |
+| D13 | Kennzahl Issue-Zuordnung (Abnahme 80 %) | Anteil der Werkzeugaufrufe der letzten 7 Tage, deren Sitzung ein Issue hat (auch nachträglich per PR oder manuell); nur auf Team-Ebene im Dashboard | Messbar ohne Einzelbewertung (10_Arbeitsregeln) | Anteil der Sitzungen oder der Zeit |
+| D14 | Entwicklungs-Login | `AMP_DEV_LOGIN=1` erlaubt `/auth/dev?login=…`, startet aber nur mit einer `localhost`-Adresse | Lokales Testen ohne OAuth-App; auf dem Server ausgeschlossen | Keiner |
+| D15 | Ereignis `session.idle` | Hat jetzt zusätzlich ein optionales Feld `branch`, weil der Agent den Branch während der Sitzung anlegen kann | Sonst bleibt der Branch der Sitzung auf `main` stehen | Eigenes Ereignis |
+| D16 | Werkzeuge für die Entwicklung | `typescript` und `@types/*` als **devDependencies** (nur Typprüfung, nicht ausgeliefert); Bun-Workspaces für `shared/`, `server/`, `agent/` | Bun prüft keine Typen; Workspaces sind in Bun eingebaut, kein Monorepo-Werkzeug | Ohne Typprüfung. **Braucht deine Zustimmung** (Abhängigkeitsregel) |
+
+## Nicht umgesetzt (bewusst)
+
+- **PR-Beschreibung mit Zusammenfassung** (04, Ablauf C): Der GitHub-Token des Servers darf nur lesen (E15). Lösung ohne Schreibrechte: Die Regel in der `CLAUDE.md` des Team-Repos (`docs/team-repo-claude-md.md`) lässt den Agenten die Zusammenfassung selbst in die PR-Beschreibung schreiben.
+- **Kontext einspielen** (`additionalContext` bei `SessionStart`/`PreToolUse`): Das ist Phase 2 (A5, K2). Der Hook ist dafür vorbereitet, spielt aber noch nichts ein.
+- **Pause** (`/api/sessions/:id/control`): Der Endpunkt existiert und kann nur einschränken. Der Hook fragt ihn in Phase 1 noch nicht ab (Phase 3, E9).
+
+## Geprüft
+
+- 99 automatische Tests: Sequenzen, Cursor, Duplikate, Outbox mit Relay-Ausfall, Fehler-Schwellen, Hook-Mapping und Allowlist, Installation, GitHub, Login, CSRF und Dashboard-Logik.
+- Ein echter Lauf mit Claude Code 2.1.346, Connector und lokalem Relay. Die Sitzung wurde mit Issue #42 (aus dem Branch) erkannt. Das fehlgeschlagene `Edit` kam über den Transkript-Scan. Der Stop-Hook hat die Zusammenfassung erzwungen. Im Relay standen keine absoluten Pfade, und die Outbox war leer.
+- Ein Screenshot des Dashboards mit Demodaten in Firefox (headless). Dabei fiel ein Fehler auf: Mehrere Fehler in einem Paket lösten keine Warnung aus. Er ist behoben und hat einen Test.
+- Latenz lokal: Hook ca. 15–20 ms, Relay → Dashboard-WebSocket p50 3 ms. Die Netzlaufzeit zum VPS ist noch nicht gemessen.

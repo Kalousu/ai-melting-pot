@@ -22,6 +22,7 @@ const events = [
   "SubagentStart",
   "SubagentStop",
   "SessionEnd",
+  "PermissionDenied",
 ];
 
 const hooks: Record<string, unknown> = {};

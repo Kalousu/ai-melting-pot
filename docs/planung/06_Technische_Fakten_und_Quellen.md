@@ -14,7 +14,8 @@ Quelle: https://code.claude.com/docs/en/hooks
 - `SessionStart`-Matcher: `startup`, `resume`, `clear`, `compact`, `fork`.
 - Gemeinsame Eingabefelder: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name`, ggf. `agent_id`, `agent_type`; bei Werkzeug-Hooks `tool_name`, `tool_input`, `tool_use_id`.
 - Standard-Timeout für `command`/`http`/`mcp_tool`: 600 s. Hook-Ausgaben sind auf 10.000 Zeichen begrenzt.
-- **Nicht geprüft:** genaues Verhalten des Terminals, während ein `PermissionRequest`-Hook lange wartet; ob `SessionStart` `additionalContext` unterstützt; Feldname für Stop-Hook-Schleifenschutz.
+- **In Spike 2 geprüft (Claude Code 2.1.346, ADR 0001):** `SessionStart` spielt `additionalContext` ein (auch bei `resume`); `PreToolUse.additionalContext` wirkt vor dem nächsten Werkzeugaufruf; Stop-Hook mit `decision: block` + Feld `stop_hook_active` hält den Agenten zuverlässig für `publish_summary` an; Bun-Hook kostet ca. 15–20 ms pro Aufruf; fehlgeschlagene `Edit`-Aufrufe und abgelehnte Berechtigungen lösen keinen Hook aus; `PostToolUse` enthält `tool_response` (volle Ausgabe); Subagenten-Hooks tragen `agent_id`/`agent_type`; Branch steht in keinem Hook-Input.
+- **Nicht geprüft:** genaues Verhalten des Terminals, während ein `PermissionRequest`-Hook lange wartet; interaktive Abbrüche (`is_interrupt`); `async: true` im echten Lauf.
 
 ## Channels (Research Preview)
 Quellen: https://code.claude.com/docs/en/channels · https://code.claude.com/docs/en/channels-reference
@@ -82,7 +83,6 @@ Quellen: https://support.claude.com/en/articles/9519189 · https://support.claud
 
 ## Nicht geprüft (vor Umsetzung klären)
 
-- Bun-Funktionen (HTTP, WebSocket, SQLite, Bündeln) im Detail.
 - Kostenlose Tarife von Tailscale/Cloudflare (aktuell nicht mehr relevant, da öffentlicher Server).
 - Funktionsumfang des GitHub-MCP-Servers im Detail.
 - Ob Codex CLI vergleichbare Hooks hat.

@@ -1,6 +1,6 @@
 # ADR 0001 – Spike 2: Hooks im Alltag und Bun-Funktionen
 
-- **Status:** Ergebnis liegt vor; Vorschläge (V1–V6) warten auf Kevins Entscheidung
+- **Status:** Angenommen – V1 bis V6 von Kevin am 12.12.2026 angenommen und in 04/06 eingetragen
 - **Datum:** 12.12.2026
 - **Phase:** 1, Schritt 1
 - **Betrifft:** E2, E4, E10, E13, E14; Anforderungen 6, A1, A2, NFR „Hooks bremsen nicht“, „keine verlorenen Ereignisse“
@@ -85,7 +85,7 @@ Messung mit `bench.ts`, 50 Läufe, Prozessstart inklusive, lokaler Relay:
 - **F:** `Bun.build` bündelt React 19 ohne Vite. Mit Produktions-`define` ist das Bundle 207 KiB groß (unkomprimiert, minifiziert).
 - **F:** `bun test` funktioniert.
 
-## Vorschläge (Kevin entscheidet)
+## Vorschläge (angenommen am 12.12.2026)
 
 | Nr. | Vorschlag | Begründung | Ändert |
 | --- | --- | --- | --- |

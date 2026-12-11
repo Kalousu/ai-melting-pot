@@ -44,7 +44,8 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 
 - **`hook`** – wird von Claude-Code-Hooks aufgerufen (Hook-Typ `command`). Liest die Hook-Daten (JSON auf stdin), meldet Ereignisse ans Relay, gibt ggf. Entscheidungen/Kontext an Claude Code zurück.
   - Token aus Betriebssystem-Schlüsselbund oder `~/.config/<name>/token` (Rechte 600).
-  - Lokale Outbox (Datei), falls das Relay nicht erreichbar ist; späteres Nachsenden.
+  - Lokale Outbox (Datei): Melde-Hooks schreiben zuerst in die Outbox und senden dann mit kurzem Timeout (ca. 300 ms); Rest wird beim nächsten Aufruf nachgesendet. Nur `PreToolUse` wartet auf eine Antwort, wenn sie gebraucht wird (Pause, Claim, Kontext) (ADR 0001, V1).
+  - Sendet nur Felder aus einer festen Allowlist; `tool_response`, `prompt`, `last_assistant_message` und Datei-Inhalte in `tool_input` nie (ADR 0001, V4).
   - Kürzt Werkzeug-Ausgaben, entfernt erkennbare Secrets, sendet **keine Prompt-Texte und keine Datei-Inhalte**.
 - **`mcp`** – lokaler MCP-Server (stdio), den Claude Code als Subprozess startet. Stellt Werkzeuge bereit, die der Agent aufruft.
 - **`install`** – richtet alles ein: Hooks in `~/.claude/settings.json` (Benutzer-Einstellungen, **nicht** im Repo), MCP-Server in der Benutzer-Konfiguration, Token speichern. Ziel: unter einer Minute.
@@ -54,12 +55,12 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 
 | Hook (Claude Code) | Was der Connector macht | Ereignis |
 | --- | --- | --- |
-| `SessionStart` | Sitzung anmelden; Lagebild/Issue-Kontext vorbereiten (ob hier direkt Kontext eingespielt werden kann, klärt Spike 2; sonst beim ersten `PreToolUse`) | `session.started` |
+| `SessionStart` | Sitzung anmelden; Lagebild/Issue-Kontext direkt per `additionalContext` einspielen (Spike 2 bestätigt); bei `resume` nur Neues seit dem letzten Einspielen (ADR 0001, V2) | `session.started` |
 | `UserPromptSubmit` | Issue-Nummer aus dem Auftrag erkennen (z. B. `#42`) – **nur die Nummer**, nicht den Prompt-Text senden | (Zuordnung) |
 | `PreToolUse` | Bei `Edit`/`Write`: Claim prüfen bzw. automatisch setzen; bei fremdem Claim oder Pause **ablehnen mit Begründung**; gedrosselt (alle 10–20 s) neue relevante Ereignisse/Nachrichten abholen und per `additionalContext` einspielen | `tool.started`, `claim.*` |
-| `PostToolUse` | Erfolg melden (gekürzt) | `tool.succeeded` |
-| `PostToolUseFailure` | Fehler melden (Feld `error`, gekürzt) → Basis für Fehler-Schwellen | `tool.failed` |
-| `Stop` | Wenn seit dem letzten Auftrag keine Zusammenfassung gemeldet wurde: Agent mit Exit-Code 2 und Hinweis „Bitte `publish_summary` aufrufen“ weiterlaufen lassen (mit Schutz gegen Endlosschleife: höchstens einmal pro Stop) | `session.idle` |
+| `PostToolUse` | Erfolg melden (gekürzt, ohne `tool_response`) | `tool.succeeded` |
+| `PostToolUseFailure` | Fehler melden (Feld `error`, gekürzt, normalisiert) → Basis für Fehler-Schwellen. Ergänzend: Transkript lokal nach `tool_use_error` durchsuchen, da z. B. fehlgeschlagene `Edit`-Aufrufe keinen Hook auslösen (ADR 0001, V3; Folge-Spike) | `tool.failed` |
+| `Stop` | Wenn seit dem letzten Auftrag keine Zusammenfassung gemeldet wurde: mit `{"decision":"block","reason":"… publish_summary …"}` weiterlaufen lassen; Schutz gegen Endlosschleife über Eingabefeld `stop_hook_active` (ADR 0001, V6) | `session.idle` |
 | `SessionEnd` | Sitzung abmelden | `session.ended` |
 | `PermissionRequest` | (Phase 3, je nach Spike 1) Freigabe-Anfrage ans Relay, auf signierte Entscheidung warten; sonst normaler Dialog im Terminal | `approval.requested` |
 
@@ -80,7 +81,7 @@ Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheid
 - Ein Bun-Prozess, eine SQLite-Datei, davor Caddy für automatisches HTTPS.
 - **Relay-API:** HTTPS für Hook-Aufrufe, WebSocket für MCP-Server und Dashboard. Identität wird aus dem Token abgeleitet (nie aus Angaben des Clients).
 - **Regeln:** Claims mit Lease (10 Minuten, verlängert durch Aktivität), Fehler-Schwellen, Pause-Flags, Rechte-Stufen, Filter für eingespielten Kontext (nur Relevantes, begrenzt).
-- **Speicher:** Ereignisse mit fortlaufender `seq`; pro Identität ein Cursor (bis wohin zugestellt).
+- **Speicher:** Ereignisse mit fortlaufender `seq` (`INTEGER PRIMARY KEY` ohne `AUTOINCREMENT`; Cursor behandeln `seq` als steigend, nicht als lückenlos, ADR 0001, V5); pro Identität ein Cursor (bis wohin zugestellt).
 - **GitHub-Anbindung:** Webhooks (Signatur prüfen) + Abfrage alle paar Minuten als Absicherung; Token darf nur dieses Repo lesen.
 - **Dashboard-Login:** GitHub-OAuth, nur freigeschaltete Konten.
 - Liefert die Dashboard-Web-App selbst aus.
@@ -132,7 +133,7 @@ Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheid
 | E11 | Erreichbarkeit und Anmeldung | Tailscale; Cloudflare Tunnel + Access; öffentlich mit HTTPS | **Öffentlich mit HTTPS** (Caddy), Dashboard-Login über GitHub nur für freigeschaltete Konten; Connector mit Token pro Identität | Nutzer installieren nichts, ein Link reicht, Webhooks werden möglich. Absicherung und Updates sind unsere Aufgabe |
 | E12 | Was läuft mit welchem Konto? | Abo; API-Key | **Lokale Sessions mit eigenem Abo; alles Serverseitige mit API-Key** | Abo-Login ist für Drittprodukte/Server nicht erlaubt. Digest, Schiedsrichter, Remote-Agenten später über Agent SDK + API-Guthaben |
 | E13 | Issue-Zuordnung ohne Handarbeit | Branch-Konvention von Hand; automatische Erkennung; Agent legt Branches an | **Automatisch in drei Stufen**: Nummer aus Prompt (`UserPromptSubmit`), aus Branch-Name oder PR-Text; Agenten legen Branches laut `CLAUDE.md` selbst an; Unklares einmal im Dashboard zuordnen | Konvention setzt die fehlende Disziplin voraus; Agenten halten Namensregeln zuverlässiger ein |
-| E14 | Zusammenfassung pro Lauf | Mensch schreibt; Server-KI; Agent selbst | **Stop-Hook verlangt `publish_summary`**, mit Endlosschleifen-Schutz | Agent kennt seine Arbeit am besten; kein API-Key; wenige Tokens. Exit 2 beim Stop-Hook hält den Agenten an (laut Doku) |
+| E14 | Zusammenfassung pro Lauf | Mensch schreibt; Server-KI; Agent selbst | **Stop-Hook verlangt `publish_summary`**, mit Endlosschleifen-Schutz | Agent kennt seine Arbeit am besten; kein API-Key; wenige Tokens. Umsetzung per `decision: block` + `stop_hook_active`, in Spike 2 5/5 bestätigt (ADR 0001) |
 | E15 | Git- und Issue-Daten | Webhooks; API-Abfrage; lokale Git-Hooks | **GitHub-Webhooks mit Signaturprüfung + Abfrage alle paar Minuten** | Sofortige Updates, Abfrage fängt Verpasstes auf; erfasst auch Menschen ohne Agent |
 | E16 | Fälschungssichere Freigaben | Server entscheidet; im Browser signierte Freigaben | **Vorgeschlagen, noch offen:** Freigaben im Browser signieren (z. B. Passkey), Connector prüft gegen bekannte Team-Schlüssel | Ein übernommener Server kann dann keine Freigaben fälschen |
 
@@ -204,7 +205,7 @@ Eine Sprache (TypeScript), eine Laufzeit (Bun), vier Abhängigkeiten.
 
 Bewusst weggelassen: Hono, Drizzle, Vite, Docker, Monorepo-Werkzeuge, Rust. Jedes davon kommt nur bei konkretem Bedarf dazu. Rust ist später höchstens für die Agenten-Seite sinnvoll (einzelne Binärdatei, schneller Start), falls Spike 2 Hook-Verzögerung zeigt.
 
-Hinweis: Dass Bun HTTP, WebSocket, SQLite und Bündeln eingebaut hat, ist nicht gegen die Bun-Doku geprüft – im ersten Spike verifizieren.
+Hinweis: Bun-Funktionen (HTTP, WebSocket mit Pub/Sub, SQLite, Bündeln von React, `bun test`) in Spike 2 mit Bun 1.4.5 verifiziert (ADR 0001).
 
 ## Vorgeschlagene Repo-Struktur
 

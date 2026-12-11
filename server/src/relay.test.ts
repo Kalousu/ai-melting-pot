@@ -199,6 +199,12 @@ describe("error thresholds (requirement 6)", () => {
     expect(JSON.parse(alert.body).payload.rule).toBe("same_error");
   });
 
+  test("3 failures arriving in one batch (outbox replay) still raise the alert", async () => {
+    const s = setup();
+    await post(s.app, s.katrin, { events: [failed("sig-batch"), failed("sig-batch"), failed("sig-batch")] });
+    expect(s.published.filter((t) => t === "alert.threshold")).toHaveLength(1);
+  });
+
   test("errors outside the window do not count", async () => {
     const { app, katrin, published } = setup();
     const old = (m: number) => new Date(clock - m * 60_000).toISOString();

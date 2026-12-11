@@ -57,7 +57,8 @@ export function presence(db: Database, now = new Date()): PresenceRow[] {
         since: r.started_at,
         last_seen: r.last_seen,
       })),
-      human_activity: h ? { issue: h.issue, kind: h.type, ts: h.ts } : null,
+      // GitHub activity only for people without a visible agent (A3), to keep rows short (A6)
+      human_activity: h && rows.length === 0 ? { issue: h.issue, kind: h.type, ts: h.ts } : null,
     };
   });
 }

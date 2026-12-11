@@ -1,0 +1,70 @@
+// Local development only: fills a relay database with demo data (fictional people and repo).
+//   AMP_DB_PATH=./data/dev.sqlite bun server/src/dev-seed.ts
+// then: AMP_DB_PATH=./data/dev.sqlite AMP_DEV_LOGIN=1 bun server/src/main.ts
+//       open http://localhost:8787/auth/dev?login=demo-anna
+import { SCHEMA_VERSION, type ClientEvent, type DraftEvent } from "@amp/shared";
+import { addPerson, createIdentity, getPersonByLogin } from "./auth.ts";
+import { createApp } from "./app.ts";
+import { loadConfig } from "./config.ts";
+import { openDb } from "./db.ts";
+import { issueEvents, pullEvents, pushEvent } from "./github/map.ts";
+
+const cfg = loadConfig();
+if (!/dev|demo|tmp|test/.test(cfg.dbPath)) throw new Error("refusing to seed a database whose path does not contain dev/demo/tmp/test");
+const db = openDb(cfg.dbPath);
+const app = createApp({ db });
+const project = "github.com/demo-team/shop";
+const now = Date.now();
+const at = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
+
+const people = [
+  ["demo-anna", "Anna"],
+  ["demo-ben", "Ben"],
+  ["demo-cem", "Cem"],
+  ["demo-dana", "Dana"],
+] as const;
+const ids: Record<string, ReturnType<typeof createIdentity>["identity"]> = {};
+for (const [login, name] of people) {
+  addPerson(db, login, name);
+  if (login !== "demo-dana" && !db.query("SELECT 1 FROM identities WHERE name = ?").get(`${login}-main`)) {
+    ids[login] = createIdentity(db, login, `${login}-main`).identity;
+  } else if (login !== "demo-dana") {
+    ids[login] = { ...(db.query("SELECT id, name, person_id FROM identities WHERE name = ?").get(`${login}-main`) as { id: number; name: string; person_id: number }), person: login };
+  }
+}
+
+const ctx = { db, project, now: new Date() };
+const ingestGh = (m: { event: DraftEvent; person: string | null }[]) => m.forEach((x) => app.ingest(app.ctx, null, [x.event], x.person));
+ingestGh(issueEvents(ctx, { number: 42, title: "Login mit GitHub", state: "open", assignees: [{ login: "demo-anna" }], updated_at: at(180) }));
+ingestGh(issueEvents(ctx, { number: 51, title: "Warenkorb-API", state: "open", assignees: [{ login: "demo-ben" }], updated_at: at(170) }));
+ingestGh(issueEvents(ctx, { number: 57, title: "Suche beschleunigen", state: "open", assignees: [{ login: "demo-cem" }], updated_at: at(160) }));
+ingestGh(issueEvents(ctx, { number: 60, title: "Checkout-Seite", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(150) }));
+
+let n = 0;
+const ev = (sid: string, minAgo: number, type: ClientEvent["type"], payload: object, issue: number | null = null): ClientEvent =>
+  ({ schema_version: SCHEMA_VERSION, id: crypto.randomUUID(), ts: new Date(now - minAgo * 60_000 + n++).toISOString(), session_id: sid, project, issue, provider: "claude-code", type, payload }) as ClientEvent;
+
+const tools = (sid: string, minAgo: number, issue: number, files: string[]) =>
+  files.flatMap((f, i) => [ev(sid, minAgo - i, "tool.succeeded", { tool: "Edit", tool_use_id: crypto.randomUUID(), target: f }, issue)]);
+
+app.ingest(app.ctx, ids["demo-anna"]!, [
+  ev("demo-s-anna", 95, "session.started", { source: "startup", branch: "42-login-github" }),
+  ...tools("demo-s-anna", 90, 42, ["src/auth/github.ts", "src/auth/github.ts", "src/auth/session.ts", "src/routes/login.ts"]),
+  ev("demo-s-anna", 60, "summary.published", { done: "GitHub-OAuth eingebaut, Session-Cookie gesetzt", open: "Logout fehlt noch", next_step: "Logout und Tests", branch: "42-login-github" }, 42),
+  ev("demo-s-anna", 59, "session.idle", { summary_requested: false, branch: "42-login-github" }, 42),
+  ...tools("demo-s-anna", 8, 42, ["src/routes/logout.ts"]),
+]);
+app.ingest(app.ctx, ids["demo-ben"]!, [
+  ev("demo-s-ben", 40, "session.started", { source: "startup", branch: "51-cart-api" }),
+  ...tools("demo-s-ben", 35, 51, ["api/cart.ts", "api/cart.test.ts"]),
+  ...[3, 2, 1].map((m) => ev("demo-s-ben", m, "tool.failed", { tool: "Bash", tool_use_id: crypto.randomUUID(), target: "bun test api/cart.test.ts", error: "Exit code 1\nexpect(received).toBe(expected)", error_signature: "bash:exit code <n> | expect(received).tobe(expected)", detected_by: "hook" }, 51)),
+]);
+app.ingest(app.ctx, ids["demo-cem"]!, [
+  ev("demo-s-cem", 20, "session.started", { source: "startup", branch: "search-speedup" }),
+  ...tools("demo-s-cem", 15, 57, ["search/index.ts"]),
+]);
+ingestGh(pushEvent(ctx, { ref: "refs/heads/60-checkout", after: "c".repeat(40), commits: [{}, {}, {}], sender: { login: "demo-dana" }, head_commit: { timestamp: at(25) } }));
+ingestGh(
+  pullEvents(ctx, { number: 61, title: "Checkout-Seite", body: "Closes #60", state: "open", html_url: "https://github.com/demo-team/shop/pull/61", head: { ref: "60-checkout" }, user: { login: "demo-dana" }, created_at: at(12), updated_at: at(12) }),
+);
+console.log(`seeded ${db.query("SELECT count(*) AS n FROM events").get() as { n: number }} into ${cfg.dbPath}; login e.g. /auth/dev?login=demo-anna (${getPersonByLogin(db, "demo-anna")?.name})`);

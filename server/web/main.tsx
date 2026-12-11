@@ -12,6 +12,13 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+const HUMAN_LABEL: Record<string, string> = {
+  "git.pushed": "hat gepusht",
+  "git.branch_created": "hat einen Branch angelegt",
+  "pr.opened": "hat einen PR geöffnet",
+  "pr.merged": "hat einen PR gemergt",
+  "issue.assigned": "Issue zugewiesen",
+};
 const STATUS_LABEL = { running: "läuft", idle: "wartet", needs_help: "braucht Hilfe" } as const;
 const issueLabel = (n: number | null, issues: Map<number, Issue>) => (n ? `#${n}${issues.get(n) ? ` ${issues.get(n)!.title}` : ""}` : "ohne Issue");
 
@@ -203,7 +210,8 @@ function PresenceTable({ presence, issues, me }: { presence: PresenceRow[]; issu
               {p.human_activity && (
                 <div className="human">
                   <span className="muted">GitHub: </span>
-                  {p.human_activity.kind.replace(".", " ")} {p.human_activity.issue ? `#${p.human_activity.issue}` : ""} <span className="muted">{relTime(p.human_activity.ts)}</span>
+                  {HUMAN_LABEL[p.human_activity.kind] ?? p.human_activity.kind} {p.human_activity.issue ? `· ${issueLabel(p.human_activity.issue, issues)}` : ""}{" "}
+                  <span className="muted">{relTime(p.human_activity.ts)}</span>
                 </div>
               )}
             </td>

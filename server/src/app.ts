@@ -47,7 +47,7 @@ const CursorBodySchema = z.strictObject({ seq: z.number().int().nonnegative() })
 
 export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: StoredEvent[]) => void }): App {
   const ctx: AppContext = { db: opts.db, now: opts.now ?? (() => new Date()), publish: opts.publish ?? (() => {}) };
-  const limiter = new RateLimiter(600, 60_000); // per identity / IP per minute
+  const limiter = new RateLimiter(1200, 60_000); // per identity / client IP per minute
   const routes: Route[] = [];
 
   const requireIdentity = (req: Request): Identity => {
@@ -105,7 +105,7 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
     ingest,
     async fetch(req, server = null) {
       const url = new URL(req.url);
-      const ip = server?.requestIP(req)?.address ?? "local";
+      const ip = clientIp(req, server);
       if (!url.pathname.startsWith("/ws") && !limiter.allow(`ip:${ip}`)) return withHeaders(error(429, "rate limited"));
       try {
         for (const r of routes) {
@@ -122,6 +122,15 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
     },
   };
   return app;
+}
+
+/** Client IP; behind the local reverse proxy (Caddy) the first X-Forwarded-For entry is used. */
+export function clientIp(req: Request, server: Server<WsData> | null): string {
+  const direct = server?.requestIP(req)?.address ?? "local";
+  const loopback = direct === "127.0.0.1" || direct === "::1" || direct === "::ffff:127.0.0.1" || direct === "local";
+  if (!loopback) return direct;
+  const fwd = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return fwd && fwd.length <= 64 ? fwd : direct;
 }
 
 function withHeaders(res: Response): Response {

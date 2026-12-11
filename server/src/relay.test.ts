@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { SCHEMA_VERSION, type ClientEvent } from "@amp/shared";
 import { addPerson, createIdentity, revokeIdentity, setPersonEnabled } from "./auth.ts";
-import { createApp } from "./app.ts";
+import { clientIp, createApp } from "./app.ts";
 import { openDb } from "./db.ts";
 import { headSeq } from "./store.ts";
 
@@ -223,5 +223,14 @@ describe("error thresholds (requirement 6)", () => {
     const intr = () => ev("tool.failed", { tool: "Bash", tool_use_id: crypto.randomUUID(), error: "x", error_signature: "s", is_interrupt: true, detected_by: "hook" });
     await post(s.app, s.katrin, { events: [intr(), intr(), intr()] });
     expect(s.published).not.toContain("alert.threshold");
+  });
+});
+
+describe("client ip behind the reverse proxy", () => {
+  const srv = (address: string) => ({ requestIP: () => ({ address }) }) as never;
+  test("uses X-Forwarded-For only from loopback", () => {
+    const r = new Request("http://x/", { headers: { "x-forwarded-for": "203.0.113.5, 10.0.0.1" } });
+    expect(clientIp(r, srv("127.0.0.1"))).toBe("203.0.113.5");
+    expect(clientIp(r, srv("198.51.100.7"))).toBe("198.51.100.7");
   });
 });

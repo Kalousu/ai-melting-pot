@@ -38,6 +38,12 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
     const cwd = typeof input.cwd === "string" ? input.cwd : process.cwd();
     const info = repoInfo(cwd);
     const allowed = info && cfg.projects.includes(info.project);
+    if (!state.resolved && typeof input.transcript_path === "string") {
+      // first time we see this session (e.g. resume): skip its history, report only new failures
+      try {
+        state.transcript_offset = statSync(input.transcript_path).size;
+      } catch {}
+    }
     state = { ...state, resolved: true, project: allowed ? info.project : null, repo_root: allowed ? info.root : null, branch: allowed ? info.branch : null };
   }
   if (!state.project) {

@@ -257,6 +257,25 @@ describe("hook end-to-end against a real relay and git repo", () => {
     expect(pending()).toHaveLength(0);
   });
 
+  test("resumed session: old failures in the transcript are not reported again", async () => {
+    const cwd = repo();
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
+    saveToken(token);
+    const transcript = join(tmp("tr"), "t.jsonl");
+    const old = (id: string) =>
+      JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Edit" }] } }) + "\n" +
+      JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: "String to replace not found in file." }] } }) + "\n";
+    writeFileSync(transcript, old("h1") + old("h2") + old("h3"));
+    const sid = crypto.randomUUID();
+    const call = (o: object) => runHook(JSON.stringify({ session_id: sid, cwd, transcript_path: transcript, ...o }), { flushBudgetMs: 2000 });
+    await call({ hook_event_name: "SessionStart", source: "resume" });
+    await call({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "r1" });
+    expect((db.query("SELECT count(*) AS n FROM events WHERE session_id = ? AND type = 'tool.failed'").get(sid) as { n: number }).n).toBe(0);
+    writeFileSync(transcript, old("h1") + old("h2") + old("h3") + old("new1"));
+    await call({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "r2" });
+    expect((db.query("SELECT count(*) AS n FROM events WHERE session_id = ? AND type = 'tool.failed'").get(sid) as { n: number }).n).toBe(1);
+  });
+
   test("disconnected (emergency brake) and foreign repos send nothing", async () => {
     const cwd = repo();
     saveToken(token);

@@ -13,6 +13,8 @@ export type PostEventsRequest = z.infer<typeof PostEventsRequestSchema>;
 export const PostEventsResponseSchema = z.strictObject({
   /** Every event id the relay now holds (new or duplicate) – the connector may drop these from its outbox. */
   stored: z.array(z.strictObject({ id: z.uuid(), seq: z.number().int().positive(), duplicate: z.boolean() })),
+  /** Event ids refused for good (e.g. session belongs to another identity). Drop them, do not retry. */
+  rejected: z.array(z.strictObject({ id: z.uuid(), reason: z.string() })),
 });
 export type PostEventsResponse = z.infer<typeof PostEventsResponseSchema>;
 

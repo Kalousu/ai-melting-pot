@@ -1,0 +1,141 @@
+// Pure view logic for the dashboard (tested with bun test). Principle A6: exceptions, not every step.
+import type { PresenceRow, StoredEvent } from "@amp/shared";
+
+export type Issue = { number: number; title: string; state: string; assignees: string[] };
+
+export type IssueGroup = {
+  issue: number | null;
+  title: string | null;
+  latestSeq: number;
+  alerts: StoredEvent[];
+  summaries: StoredEvent[];
+  highlights: StoredEvent[]; // PRs, pushes, issue changes, decisions, questions
+  toolCalls: number;
+  failures: number;
+  files: string[];
+  people: string[];
+};
+
+const HIGHLIGHT = new Set([
+  "pr.opened",
+  "pr.merged",
+  "git.pushed",
+  "git.branch_created",
+  "issue.assigned",
+  "issue.closed",
+  "decision.published",
+  "question.asked",
+]);
+
+/** "New since your last visit", grouped by issue; groups with alerts first, then most recent. */
+export function groupByIssue(events: StoredEvent[], issues: Map<number, Issue>): IssueGroup[] {
+  const groups = new Map<string, IssueGroup>();
+  for (const e of events) {
+    const key = String(e.issue ?? "none");
+    let g = groups.get(key);
+    if (!g) {
+      g = { issue: e.issue, title: e.issue ? (issues.get(e.issue)?.title ?? null) : null, latestSeq: 0, alerts: [], summaries: [], highlights: [], toolCalls: 0, failures: 0, files: [], people: [] };
+      groups.set(key, g);
+    }
+    g.latestSeq = Math.max(g.latestSeq, e.seq);
+    if (e.person && !g.people.includes(e.person)) g.people.push(e.person);
+    if (e.type === "alert.threshold") g.alerts.push(e);
+    else if (e.type === "summary.published") g.summaries.push(e);
+    else if (HIGHLIGHT.has(e.type)) g.highlights.push(e);
+    else if (e.type === "tool.succeeded" || e.type === "tool.failed") {
+      g.toolCalls++;
+      if (e.type === "tool.failed") g.failures++;
+      const t = e.payload.target;
+      if (t && ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(e.payload.tool) && !g.files.includes(t)) g.files.push(t);
+    }
+  }
+  return [...groups.values()]
+    .filter((g) => g.alerts.length || g.summaries.length || g.highlights.length || g.toolCalls)
+    .sort((a, b) => (b.alerts.length ? 1 : 0) - (a.alerts.length ? 1 : 0) || b.latestSeq - a.latestSeq);
+}
+
+/** Issues that concern me: assigned to me, or touched by me or my agents. */
+export function myIssues(me: string, events: StoredEvent[], issues: Issue[], presence: PresenceRow[]): Set<number> {
+  const s = new Set<number>();
+  for (const i of issues) if (i.assignees.includes(me)) s.add(i.number);
+  for (const e of events) if (e.person === me && e.issue) s.add(e.issue);
+  for (const p of presence) if (p.person === me) for (const a of p.agents) if (a.issue) s.add(a.issue);
+  return s;
+}
+
+export type Attention = { person: string; name: string; session_id: string; identity: string; issue: number | null; text: string };
+
+/** Action required (Phase 1: threshold alerts on running agents). */
+export function attention(presence: PresenceRow[], events: StoredEvent[]): Attention[] {
+  const out: Attention[] = [];
+  for (const p of presence) {
+    for (const a of p.agents) {
+      if (a.status !== "needs_help") continue;
+      const alert = [...events].reverse().find((e) => e.type === "alert.threshold" && e.payload.target_session === a.session_id);
+      let text = "braucht Hilfe";
+      if (alert && alert.type === "alert.threshold") {
+        text =
+          alert.payload.rule === "same_error"
+            ? `${alert.payload.count}× derselbe Fehler${alert.payload.tool ? ` (${alert.payload.tool})` : ""}`
+            : `${alert.payload.count} Fehler in ${Math.round(alert.payload.window_s / 60)} min`;
+      }
+      out.push({ person: p.person, name: p.name, session_id: a.session_id, identity: a.identity, issue: a.issue, text });
+    }
+  }
+  return out;
+}
+
+export function describe(e: StoredEvent): string {
+  switch (e.type) {
+    case "session.started":
+      return e.payload.source === "startup" ? "Sitzung gestartet" : `Sitzung fortgesetzt (${e.payload.source})`;
+    case "session.idle":
+      return e.payload.summary_requested ? "wollte aufhören – Zusammenfassung angefordert" : "wartet";
+    case "session.ended":
+      return "Sitzung beendet";
+    case "tool.started":
+      return `startet ${e.payload.tool}${e.payload.target ? ` ${e.payload.target}` : ""}`;
+    case "tool.succeeded":
+      return `${e.payload.tool}${e.payload.target ? ` ${e.payload.target}` : ""}`;
+    case "tool.failed":
+      return `Fehler bei ${e.payload.tool}: ${e.payload.error.split("\n")[0]}`;
+    case "summary.published":
+      return `Zusammenfassung: ${e.payload.done}`;
+    case "decision.published":
+      return `Entscheidung: ${e.payload.title}`;
+    case "question.asked":
+      return `Frage: ${e.payload.question}`;
+    case "question.answered":
+      return `Antwort: ${e.payload.answer}`;
+    case "alert.threshold":
+      return e.payload.rule === "same_error" ? `Warnung: ${e.payload.count}× derselbe Fehler` : `Warnung: ${e.payload.count} Fehler in kurzer Zeit`;
+    case "git.branch_created":
+      return `Branch ${e.payload.branch} angelegt`;
+    case "git.pushed":
+      return `${e.payload.commits} Commit(s) nach ${e.payload.branch} gepusht`;
+    case "pr.opened":
+      return `PR #${e.payload.number} geöffnet: ${e.payload.title}`;
+    case "pr.merged":
+      return `PR #${e.payload.number} gemergt`;
+    case "issue.assigned":
+      return `Issue #${e.payload.number} zugewiesen an ${e.payload.assignees.join(", ")}`;
+    case "issue.closed":
+      return `Issue #${e.payload.number} geschlossen`;
+    default:
+      return e.type;
+  }
+}
+
+/** Log view: hides single tool calls unless details are requested (A6). */
+export function logEntries(events: StoredEvent[], details: boolean, max = 150): StoredEvent[] {
+  const filtered = details ? events : events.filter((e) => e.type !== "tool.started" && e.type !== "tool.succeeded");
+  return filtered.slice(-max).reverse();
+}
+
+export function relTime(iso: string, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  if (s < 60) return "gerade eben";
+  if (s < 3600) return `vor ${Math.round(s / 60)} min`;
+  if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
+  return `vor ${Math.round(s / 86400)} Tagen`;
+}

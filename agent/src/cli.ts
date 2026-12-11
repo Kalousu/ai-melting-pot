@@ -42,7 +42,7 @@ async function main(): Promise<number> {
         console.error("usage: amp install --relay https://<dashboard> [--project <remote>]   (token via AMP_TOKEN or stdin)");
         return 2;
       }
-      const token = (process.env.AMP_TOKEN ?? (await Bun.stdin.text())).trim();
+      const token = (process.env.AMP_TOKEN ?? (process.stdin.isTTY ? (prompt("Token aus dem Dashboard:") ?? "") : await Bun.stdin.text())).trim();
       const project = arg("project") ?? repoInfo(process.cwd())?.project;
       if (!project) {
         console.error("run inside the team repo (needs a git remote 'origin') or pass --project");

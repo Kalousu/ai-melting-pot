@@ -6,6 +6,8 @@ import { loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";
 import { startPolling } from "./github/poll.ts";
 import { githubWebhookRoute } from "./github/webhook.ts";
+import { buildAssets } from "./web/assets.ts";
+import { dashboardRoutes } from "./web/routes.ts";
 
 const cfg = loadConfig();
 mkdirSync(dirname(cfg.dbPath), { recursive: true });
@@ -20,6 +22,9 @@ const app = createApp({
 });
 
 app.use(githubWebhookRoute(app, { secret: cfg.github.webhookSecret, repo: cfg.github.repo }));
+const assets = await buildAssets();
+app.use(dashboardRoutes(app, cfg, () => assets));
+if (cfg.devLogin) console.log("DEV LOGIN enabled: /auth/dev?login=<github-login> (localhost only)");
 if (cfg.github.token && cfg.github.repo) {
   startPolling(app, { token: cfg.github.token, repo: cfg.github.repo, minutes: cfg.github.pollMinutes });
 } else {

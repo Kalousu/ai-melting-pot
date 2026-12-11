@@ -1,0 +1,14 @@
+{
+  "name": "ai-melting-pot",
+  "private": true,
+  "type": "module",
+  "workspaces": ["shared", "server", "agent"],
+  "scripts": {
+    "test": "bun test shared server agent",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

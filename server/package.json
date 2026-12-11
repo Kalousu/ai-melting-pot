@@ -1,0 +1,6 @@
+{
+  "name": "@amp/server",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@amp/shared": "workspace:*", "zod": "^4.6.7" }
+}

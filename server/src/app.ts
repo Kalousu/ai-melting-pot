@@ -4,6 +4,7 @@ import type { Server, ServerWebSocket } from "bun";
 import { EventsPageQuerySchema, PostEventsRequestSchema, type ClientEvent, type StoredEvent } from "@amp/shared";
 import { bearer, identityByToken, type Identity } from "./auth.ts";
 import { HttpError, RateLimiter, error, json, readJson, securityHeaders } from "./http.ts";
+import { applyIssueMapping } from "./rules/issue-mapping.ts";
 import { evaluateThresholds } from "./rules/thresholds.ts";
 import { advanceCursor, appendEvents, getCursor, markNeedsHelp, readEvents } from "./store.ts";
 import { z } from "zod";
@@ -30,6 +31,7 @@ export type App = {
 
 function ingest(ctx: AppContext, identity: Identity | null, drafts: Parameters<typeof appendEvents>[2], person?: string | null) {
   const res = appendEvents(ctx.db, identity, drafts, person === undefined ? (identity?.person ?? null) : person);
+  applyIssueMapping(ctx.db, res.fresh);
   const alerts = evaluateThresholds(ctx.db, res.fresh, ctx.now());
   const fresh = [...res.fresh];
   if (alerts.length) {

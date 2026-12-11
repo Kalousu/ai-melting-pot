@@ -4,6 +4,8 @@ import { dirname } from "node:path";
 import { createApp, type WsData } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";
+import { startPolling } from "./github/poll.ts";
+import { githubWebhookRoute } from "./github/webhook.ts";
 
 const cfg = loadConfig();
 mkdirSync(dirname(cfg.dbPath), { recursive: true });
@@ -16,6 +18,13 @@ const app = createApp({
     for (const e of events) server?.publish("events", JSON.stringify({ kind: "event", event: e }));
   },
 });
+
+app.use(githubWebhookRoute(app, { secret: cfg.github.webhookSecret, repo: cfg.github.repo }));
+if (cfg.github.token && cfg.github.repo) {
+  startPolling(app, { token: cfg.github.token, repo: cfg.github.repo, minutes: cfg.github.pollMinutes });
+} else {
+  console.log("github polling off (GITHUB_TOKEN / GITHUB_REPO not set)");
+}
 
 server = Bun.serve<WsData>({
   port: cfg.port,

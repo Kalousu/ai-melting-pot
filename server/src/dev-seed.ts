@@ -67,4 +67,4 @@ ingestGh(pushEvent(ctx, { ref: "refs/heads/60-checkout", after: "c".repeat(40), 
 ingestGh(
   pullEvents(ctx, { number: 61, title: "Checkout-Seite", body: "Closes #60", state: "open", html_url: "https://github.com/demo-team/shop/pull/61", head: { ref: "60-checkout" }, user: { login: "demo-dana" }, created_at: at(12), updated_at: at(12) }),
 );
-console.log(`seeded ${db.query("SELECT count(*) AS n FROM events").get() as { n: number }} into ${cfg.dbPath}; login e.g. /auth/dev?login=demo-anna (${getPersonByLogin(db, "demo-anna")?.name})`);
+console.log(`seeded ${(db.query("SELECT count(*) AS n FROM events").get() as { n: number }).n} events into ${cfg.dbPath}; login e.g. /auth/dev?login=demo-anna (${getPersonByLogin(db, "demo-anna")?.name})`);

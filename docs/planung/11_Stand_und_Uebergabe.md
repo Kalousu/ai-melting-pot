@@ -1,7 +1,8 @@
 # 11 – Stand und Übergabe
 
-Lebendes Dokument für die Übergabe zwischen Personen. Claude aktualisiert es nach jeder abgeschlossenen
-Aufgabe (Regeln: `CLAUDE.md`, Abschnitt „Handover“). Kurz halten: nur der aktuelle Stand, Verlauf steht in Git.
+Gemeinsamer Stand, der sich selten ändert: Phase, Rollen, Entscheidungen, nächste Issues, Stolpersteine.
+Nur auf `main` ändern, in kleinen eigenen Commits. Wer gerade was macht, steht im Dashboard; der Stand
+eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handover“).
 
 **Stand:** 12.12.2026
 

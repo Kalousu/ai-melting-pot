@@ -47,20 +47,29 @@ rejected ideas unless Kevin asks.
 
 ## Handover (every session)
 Team members hand work to each other at any time; the next one starts a
-fresh Claude with only this repo. Therefore:
-- After each finished task (issue step, fix, decision), update
-  docs/planung/11_Stand_und_Uebergabe.md: state, next steps, open points,
-  new verified pitfalls. Keep it short; replace outdated lines, do not append
-  history (git has it). Commit it with the task or right after.
+fresh Claude with only this repo. Three places, each with one job:
+- **Who does what right now:** the team dashboard (sessions, issue,
+  summaries). Do not track live status in files or issue comments (A6).
+- **State of one issue:** its draft PR (branch `<issue-number>-<short-title>`).
+  Open a draft PR early; keep done / open / next step in its description.
+- **Slow-changing shared state:** docs/planung/11_Stand_und_Uebergabe.md
+  (phase, roles, decisions, next issues, verified pitfalls). Change it only
+  on `main` in small separate commits (`git pull` first), never on an issue
+  branch. Keep it short; replace outdated lines, git has the history.
+
+Rules:
+- After each finished task, update the draft PR description; update 11
+  only if phase, roles, decisions, next issues or pitfalls changed.
 - Team-relevant rules or facts go into this file or docs/, never only into
   personal memory. Personal memory is for person-specific things only.
 - When the user signals they stop or hand over ("ich höre auf",
-  "Feierabend", "Übergabe", "morgen weiter"): check that 11 is current,
-  everything is committed and pushed, open work is noted in the issue,
-  then add one line under "Übergaben" in 11. Remind the user if something
+  "Feierabend", "Übergabe", "morgen weiter"): check that work is committed
+  and pushed, the draft PR description is current and 11 is current; add
+  one line under "Übergaben" in 11 on `main`. Remind the user if something
   is missing.
-- At the start of a session, read 11 first and the issues assigned to the
-  user (`gh issue list --assignee @me`).
+- At the start of a session: `git pull` on `main`, read 11, then the
+  user's issues and draft PRs (`gh issue list --assignee @me`,
+  `gh pr list --author @me --draft`).
 
 ## Rules
 - Decisions E1–E16 apply. Never change them silently. Propose changes

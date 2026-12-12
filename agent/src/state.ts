@@ -18,6 +18,8 @@ export type SessionState = {
   /** recent tool_use_id → tool name, for transcript scan */
   tool_names: Record<string, string>;
   resolved: boolean; // repo info looked up
+  /** SessionStart seen with hooks installed → the amp MCP server (publish_summary) is loaded in this session. */
+  started_with_connector: boolean;
 };
 
 export const emptyState = (): SessionState => ({
@@ -31,6 +33,7 @@ export const emptyState = (): SessionState => ({
   transcript_offset: 0,
   tool_names: {},
   resolved: false,
+  started_with_connector: false,
 });
 
 const file = (sessionId: string) => join(paths.state(), `${sessionId.replace(/[^\w-]/g, "_").slice(0, 100)}.json`);

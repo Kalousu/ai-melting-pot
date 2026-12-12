@@ -44,7 +44,7 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 
 - **`hook`** – wird von Claude-Code-Hooks aufgerufen (Hook-Typ `command`). Liest die Hook-Daten (JSON auf stdin), meldet Ereignisse ans Relay, gibt ggf. Entscheidungen/Kontext an Claude Code zurück.
   - Token aus Betriebssystem-Schlüsselbund oder `~/.config/<name>/token` (Rechte 600).
-  - Lokale Outbox (Datei): Melde-Hooks schreiben zuerst in die Outbox und senden dann mit kurzem Timeout (ca. 300 ms); Rest wird beim nächsten Aufruf nachgesendet. Nur `PreToolUse` wartet auf eine Antwort, wenn sie gebraucht wird (Pause, Claim, Kontext) (ADR 0001, V1).
+  - Lokale Outbox (Datei): Melde-Hooks schreiben zuerst in die Outbox und senden dann mit kurzem Timeout (ca. 300 ms); Rest schickt ein abgelöster Hintergrundprozess nach (höchstens einer gleichzeitig), sonst der nächste Aufruf (ADR 0001, Nachtrag zu V1). Nur `PreToolUse` wartet auf eine Antwort, wenn sie gebraucht wird (Pause, Claim, Kontext) (ADR 0001, V1).
   - Sendet nur Felder aus einer festen Allowlist; `tool_response`, `prompt`, `last_assistant_message` und Datei-Inhalte in `tool_input` nie (ADR 0001, V4).
   - Kürzt Werkzeug-Ausgaben, entfernt erkennbare Secrets, sendet **keine Prompt-Texte und keine Datei-Inhalte**.
 - **`mcp`** – lokaler MCP-Server (stdio), den Claude Code als Subprozess startet. Stellt Werkzeuge bereit, die der Agent aufruft.

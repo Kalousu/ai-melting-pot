@@ -6,7 +6,7 @@ import { repoInfo } from "./git.ts";
 import { log, runHook } from "./hook.ts";
 import { hooksInstalled, install, uninstall } from "./install.ts";
 import { runMcp } from "./mcp.ts";
-import { flush, pending } from "./outbox.ts";
+import { backgroundFlush, flush, pending } from "./outbox.ts";
 import { paths } from "./paths.ts";
 
 const SHARED = `What is shared with the relay (only for repos listed under "projects"):
@@ -91,7 +91,11 @@ async function main(): Promise<number> {
     case "flush": {
       const cfg = loadConfig();
       const token = loadToken();
-      if (!cfg || !token) return 1;
+      if (!cfg || !token || cfg.disconnected) return 1;
+      if (process.argv.includes("--background")) {
+        const r = await backgroundFlush(cfg.relay_url, token);
+        return r && !r.error ? 0 : 1;
+      }
       const r = await flush(cfg.relay_url, token, 10_000);
       console.log(r);
       return r.error ? 1 : 0;

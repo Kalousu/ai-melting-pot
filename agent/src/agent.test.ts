@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addPerson, createIdentity } from "../../server/src/auth.ts";
@@ -9,12 +9,13 @@ import { saveConfig, saveToken } from "./config.ts";
 import { runHook } from "./hook.ts";
 import { hookCommand, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
 import { SUMMARY_REASON, mapHook, safePath, scrubPaths } from "./map.ts";
-import { enqueue, flush, pending } from "./outbox.ts";
+import { backgroundFlush, backgroundFlushRunning, enqueue, flush, pending, spawnBackgroundFlush } from "./outbox.ts";
 import { emptyState, type SessionState } from "./state.ts";
 import { scanTranscript } from "./transcript.ts";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `amp-${p}-`));
 process.env.AMP_SKIP_CLAUDE_CLI = "1";
+process.env.AMP_NO_BACKGROUND_FLUSH = "1"; // only the dedicated test starts a background flusher
 
 // ---- a real relay on a random port ----
 const db = openDb(":memory:");
@@ -35,7 +36,7 @@ beforeEach(() => {
 });
 
 const project = "github.com/team/repo";
-const st = (over: Partial<SessionState> = {}): SessionState => ({ ...emptyState(), project, repo_root: "/work/repo", branch: "42-login", resolved: true, ...over });
+const st = (over: Partial<SessionState> = {}): SessionState => ({ ...emptyState(), project, repo_root: "/work/repo", branch: "42-login", resolved: true, started_with_connector: true, ...over });
 const ctx = { now: new Date("2026-12-12T10:00:00Z"), newId: () => crypto.randomUUID(), home: "/home/someone", requireSummary: true };
 
 describe("mapping and allowlist (V4)", () => {
@@ -128,6 +129,11 @@ describe("Stop hook requires a summary (E14, V6)", () => {
     expect((r.events[1]!.payload as { done: string }).done).toBe("Login page in ./src");
     expect(r.state.summary_since_prompt).toBe(true);
   });
+  test("sessions started before install (no publish_summary tool) are not blocked", () => {
+    expect(stop(st({ work_since_prompt: 2, started_with_connector: false })).output).toBeUndefined();
+    const started = mapHook({ hook_event_name: "SessionStart", session_id: "s", source: "resume" }, st({ started_with_connector: false }), ctx);
+    expect(started.state.started_with_connector).toBe(true);
+  });
   test("a new prompt resets the summary flag", () => {
     const r = mapHook({ hook_event_name: "UserPromptSubmit", session_id: "s", prompt: "next" }, st({ work_since_prompt: 3, summary_since_prompt: true }), ctx);
     expect(r.state.summary_since_prompt).toBe(false);
@@ -216,6 +222,62 @@ describe("outbox (V1, no lost events, no duplicates)", () => {
     enqueue(mk(1));
     const f = join(process.env.AMP_HOME!, "outbox", pending()[0]!);
     expect(statSync(f).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("background flush (V1 addendum)", () => {
+  const ev = (sid: string) => ({
+    schema_version: 1 as const,
+    id: crypto.randomUUID(),
+    ts: new Date().toISOString(),
+    session_id: sid,
+    project,
+    issue: null,
+    provider: "claude-code" as const,
+    type: "tool.succeeded" as const,
+    payload: { tool: "Read", tool_use_id: "bg" },
+  });
+  const sessionCount = (sid: string) => (db.query("SELECT count(*) AS n FROM events WHERE session_id = ?").get(sid) as { n: number }).n;
+
+  test("retries until the relay is back, then releases the lock", async () => {
+    enqueue([ev("bg-retry"), ev("bg-retry")]);
+    relayDown = true;
+    setTimeout(() => (relayDown = false), 700);
+    const r = await backgroundFlush(relayUrl, token, 10_000);
+    expect(r).toMatchObject({ remaining: 0 });
+    expect(sessionCount("bg-retry")).toBe(2);
+    expect(backgroundFlushRunning()).toBe(false);
+  });
+
+  test("only one flusher at a time; a stale lock is taken over", async () => {
+    enqueue([ev("bg-lock")]);
+    relayDown = true;
+    const first = backgroundFlush(relayUrl, token, 1500);
+    await Bun.sleep(50);
+    expect(backgroundFlushRunning()).toBe(true);
+    expect(await backgroundFlush(relayUrl, token, 100)).toBeNull();
+    relayDown = false;
+    await first;
+    const lock = join(process.env.AMP_HOME!, "outbox", ".flush.lock");
+    writeFileSync(lock, "1");
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(lock, old, old);
+    expect(await backgroundFlush(relayUrl, token, 1000)).toMatchObject({ remaining: 0 });
+  });
+
+  test("a detached process delivers what the hook left behind", async () => {
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
+    saveToken(token);
+    enqueue([ev("bg-spawn")]);
+    delete process.env.AMP_NO_BACKGROUND_FLUSH;
+    try {
+      expect(spawnBackgroundFlush()).toBe(true);
+    } finally {
+      process.env.AMP_NO_BACKGROUND_FLUSH = "1";
+    }
+    for (let i = 0; i < 50 && (pending().length || backgroundFlushRunning()); i++) await Bun.sleep(100);
+    expect(pending()).toHaveLength(0);
+    expect(sessionCount("bg-spawn")).toBe(1);
   });
 });
 

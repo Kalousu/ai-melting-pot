@@ -1,11 +1,13 @@
 // Local outbox (V1): every event is written to disk first, then sent with a short timeout.
 // One file per event → safe with many concurrent hook processes. The relay dedups by id.
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, renameSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, renameSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { MAX_BATCH, PostEventsResponseSchema, type ClientEvent } from "@amp/shared";
 import { paths } from "./paths.ts";
 
-const MAX_OUTBOX_FILES = 20_000; // hard cap so a long outage cannot fill the disk
+const MAX_OUTBOX_FILES = 20_000;
+const LOCK_STALE_MS = 30_000; // a background flusher refreshes its lock while it works // hard cap so a long outage cannot fill the disk
 
 export function enqueue(events: ClientEvent[]): void {
   if (!events.length) return;
@@ -117,5 +119,69 @@ async function sendSingle(relayUrl: string, token: string, e: ClientEvent, deadl
     return body.data.stored.length > 0;
   } catch {
     return null;
+  }
+}
+
+// Background flush (V1 addendum, ADR 0001): a hook that runs out of its short budget hands the rest
+// to one detached process, so events reach the relay in well under 2 s without slowing the agent.
+const lockPath = () => join(paths.outbox(), ".flush.lock");
+
+export function backgroundFlushRunning(now = Date.now()): boolean {
+  try {
+    return now - statSync(lockPath()).mtimeMs < LOCK_STALE_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Starts `cli.ts flush --background` detached (own session, no stdio), unless one is already running. */
+export function spawnBackgroundFlush(): boolean {
+  if (process.env.AMP_NO_BACKGROUND_FLUSH === "1" || backgroundFlushRunning()) return false;
+  try {
+    const child = spawn(process.execPath, [join(import.meta.dir, "cli.ts"), "flush", "--background"], {
+      detached: true,
+      stdio: "ignore",
+      env: process.env,
+    });
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function takeLock(): boolean {
+  mkdirSync(paths.outbox(), { recursive: true, mode: 0o700 });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(lockPath(), String(process.pid), { flag: "wx", mode: 0o600 });
+      return true;
+    } catch {
+      if (backgroundFlushRunning()) return false;
+      rmSync(lockPath(), { force: true }); // stale lock of a crashed flusher
+    }
+  }
+  return false;
+}
+
+/** Holds the lock and retries with backoff until the outbox is empty or maxMs is over. null = another flusher runs. */
+export async function backgroundFlush(relayUrl: string, token: string, maxMs = 60_000): Promise<FlushResult | null> {
+  if (!takeLock()) return null;
+  try {
+    const end = Date.now() + maxMs;
+    let delay = 500;
+    for (;;) {
+      const r = await flush(relayUrl, token, 10_000);
+      try {
+        const t = new Date();
+        utimesSync(lockPath(), t, t);
+      } catch {}
+      if (r.remaining === 0 || Date.now() + delay > end) return r;
+      await Bun.sleep(delay);
+      delay = Math.min(delay * 2, 10_000);
+    }
+  } finally {
+    rmSync(lockPath(), { force: true });
   }
 }

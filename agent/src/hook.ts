@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 import { loadConfig, loadToken } from "./config.ts";
 import { repoInfo } from "./git.ts";
 import { mapHook, type HookInput } from "./map.ts";
-import { enqueue, flush } from "./outbox.ts";
+import { enqueue, flush, spawnBackgroundFlush } from "./outbox.ts";
 import { paths } from "./paths.ts";
 import { deleteState, loadState, pruneStates, saveState } from "./state.ts";
 import { scanTranscript, type TranscriptFailure } from "./transcript.ts";
@@ -72,9 +72,11 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
   } else saveState(sid, res.state);
 
   enqueue(res.events);
-  const budget = opts.flushBudgetMs ?? (ev === "SessionEnd" ? 800 : 300);
+  const envBudget = Number(process.env.AMP_FLUSH_BUDGET_MS); // tuning/diagnostics only
+  const budget = opts.flushBudgetMs ?? (envBudget >= 0 && process.env.AMP_FLUSH_BUDGET_MS ? envBudget : ev === "SessionEnd" ? 800 : 300);
   const fr = await flush(cfg.relay_url, token, budget);
   if (fr.error) log(`flush: ${fr.error}, ${fr.remaining} pending`);
+  if (fr.remaining > 0) spawnBackgroundFlush();
 
   return res.output ? { stdout: JSON.stringify(res.output) } : {};
 }

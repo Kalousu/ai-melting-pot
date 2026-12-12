@@ -96,9 +96,23 @@ Messung mit `bench.ts`, 50 Läufe, Prozessstart inklusive, lokaler Relay:
 | V5 | Tabelle `events` mit `seq INTEGER PRIMARY KEY` ohne `AUTOINCREMENT`; Cursor behandeln `seq` dennoch nur als „steigend“, nicht als „lückenlos“ | T3/Bun: Lücken durch Duplikate | Datenmodell |
 | V6 | Stop-Hook nutzt `decision: block` (JSON) statt Exit-Code 2 und prüft `stop_hook_active` | T4 | Präzisiert E14 |
 
+## Nachtrag zu V1 (12.12.2026, von Kevin angenommen: Option A)
+
+**Befund beim ersten VPS-Deployment** (Laptop → `dashboard.kalousu.de`, Hetzner, TLS über Caddy): Jeder Hook ist ein neuer Prozess und baut eine neue TLS-Verbindung auf, ca. 140–180 ms, Ausreißer über 600 ms. Mit 300 ms Budget blieb ein Teil der Ereignisse in der Outbox und kam erst beim nächsten Werkzeugaufruf an: 4 von 9 Ereignissen mit 1,8–9,2 s Verzögerung. Damit war „unter 2 Sekunden“ nicht zuverlässig erfüllt. Verloren ging nichts.
+
+| Option | Bewertung |
+| --- | --- |
+| **A: Nachsenden im Hintergrund** (gewählt) | Bleibt nach dem Budget etwas in der Outbox, startet der Hook einen abgelösten Prozess `cli.ts flush --background`. Eine Lock-Datei (`outbox/.flush.lock`, gilt nach 30 s ohne Aktualisierung als verwaist) sorgt dafür, dass nur einer läuft. Er versucht es mit wachsenden Pausen bis zu 60 s und überlässt den Rest dem nächsten Hook. Der Agent wird nicht gebremst. |
+| B: Budget ~800 ms | Bremst jeden Werkzeugaufruf spürbar (NFR „nicht spürbar bremsen“) |
+| C: `async: true` | Stop-Hook muss synchron bleiben; parallele Hooks würden um den lokalen Zustand konkurrieren |
+
+**Geprüft:**
+- Tests: Wiederholen bis der Relay zurück ist, nur ein Flusher zugleich, ein verwaister Lock wird übernommen, ein abgelöster Prozess liefert aus.
+- Echter Lauf mit Claude Code 2.1.346 und erzwungenem Budget 0 (`AMP_FLUSH_BUDGET_MS=0`, nur zur Diagnose): alle 12 Ereignisse kamen über den Hintergrundprozess nach 140–350 ms an, auch `session.ended` nach Ende der Sitzung. Claude Code beendet den abgelösten Prozess also nicht.
+
 ## Offen / nicht geprüft
 
-- Ein entfernter Relay mit TLS (Latenz) und ein hängender Relay; sinnvoll beim ersten VPS-Deployment.
+- Ein hängender Relay (Latenz zum entfernten Relay: siehe Nachtrag zu V1).
 - Das interaktive Verhalten: `is_interrupt`, Abbruch, `PermissionRequest` (gehört zu Spike 1), `SessionEnd.reason` bei normalem Beenden.
 - `async: true` im echten Lauf (laut Doku vorhanden, nicht ausprobiert).
 - `SessionStart` mit `clear`, `compact`, `fork`.

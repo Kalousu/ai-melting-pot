@@ -111,6 +111,7 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
 
   switch (ev) {
     case "SessionStart": {
+      state.started_with_connector = true;
       const source = str(input.source);
       push("session.started", {
         source: (["startup", "resume", "clear", "compact", "fork"].includes(source ?? "") ? source : "startup") as Payload<"session.started">["source"],
@@ -163,7 +164,11 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
     }
     case "Stop": {
       const block =
-        ctx.requireSummary && state.work_since_prompt > 0 && !state.summary_since_prompt && input.stop_hook_active !== true;
+        ctx.requireSummary &&
+        state.started_with_connector && // sessions started before `amp install` do not have publish_summary
+        state.work_since_prompt > 0 &&
+        !state.summary_since_prompt &&
+        input.stop_hook_active !== true;
       push("session.idle", { summary_requested: block, ...(state.branch ? { branch: sanitizeText(state.branch, LIMITS.shortText) } : {}) });
       if (block) return { events, state, output: { decision: "block", reason: SUMMARY_REASON } };
       break;

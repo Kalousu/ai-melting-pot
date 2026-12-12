@@ -55,3 +55,4 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 ## Übergaben
 
 - 12.12.2026, Kevin → Katrin: Issues #2–#6 angelegt und zugewiesen; Katrin auf dem Relay als Person angelegt.
+- 12.12.2026, Kevin hört für heute auf. Katrin arbeitet #6 → #2 → #3 → #4 → #5 ab; danach testen beide das Tool gemeinsam (Vorstufe zum Probelauf).

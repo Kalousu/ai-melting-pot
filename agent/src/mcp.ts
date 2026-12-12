@@ -1,13 +1,24 @@
 // `amp mcp` – local MCP server (stdio). Phase 1: only publish_summary (E14).
 // The tool itself does no network I/O: the PostToolUse hook sees its input and sends
 // a sanitized summary.published event with the right session id.
+// The tool is offered only in team repos listed at install (D3), so other projects never see it.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { loadConfig } from "./config.ts";
+import { repoInfo } from "./git.ts";
+
+/** Claude Code starts MCP servers in the session directory and sets CLAUDE_PROJECT_DIR (checked with 2.1.346). */
+export function summaryToolOffered(dir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd()): boolean {
+  const cfg = loadConfig();
+  if (!cfg || cfg.disconnected) return false;
+  const info = repoInfo(dir);
+  return !!info && cfg.projects.includes(info.project);
+}
 
 export async function runMcp(): Promise<void> {
   const server = new McpServer({ name: "amp", version: "0.1.0" });
-  server.registerTool(
+  if (summaryToolOffered()) server.registerTool(
     "publish_summary",
     {
       description:

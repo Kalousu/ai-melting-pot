@@ -7,7 +7,8 @@ import { createApp } from "../../server/src/app.ts";
 import { openDb } from "../../server/src/db.ts";
 import { saveConfig, saveToken } from "./config.ts";
 import { runHook } from "./hook.ts";
-import { hookCommand, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
+import { SUMMARY_PERMISSION, hookCommand, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
+import { summaryToolOffered } from "./mcp.ts";
 import { SUMMARY_REASON, mapHook, safePath, scrubPaths } from "./map.ts";
 import { backgroundFlush, backgroundFlushRunning, enqueue, flush, pending, spawnBackgroundFlush } from "./outbox.ts";
 import { emptyState, type SessionState } from "./state.ts";
@@ -372,6 +373,7 @@ describe("install into user settings (E3)", () => {
     expect(s.hooks.PreToolUse).toHaveLength(2);
     expect(s.hooks.PreToolUse[0].hooks[0].command).toBe("/usr/local/bin/my-guard");
     expect(s.hooks.Stop[0].hooks[0].command).toBe(hookCommand());
+    expect(s.permissions.allow).toEqual([SUMMARY_PERMISSION]);
     expect(existsSync(`${settings}.amp-backup`)).toBe(true);
     expect(statSync(join(process.env.AMP_HOME!, "token")).mode & 0o777).toBe(0o600);
 
@@ -393,7 +395,26 @@ describe("install into user settings (E3)", () => {
   });
 
   test("helpers keep foreign hooks", () => {
-    const s = { hooks: { Stop: [{ hooks: [{ type: "command", command: "other" }] }] } };
-    expect(withoutOurHooks(withOurHooks(s))).toEqual(s);
+    const s = { hooks: { Stop: [{ hooks: [{ type: "command", command: "other" }] }] }, permissions: { allow: ["Bash(ls:*)"], deny: ["Read(~/.ssh/**)"] } };
+    const ours = withOurHooks(withOurHooks(s));
+    expect(ours.permissions!.allow).toEqual(["Bash(ls:*)", SUMMARY_PERMISSION]);
+    expect(withoutOurHooks(ours)).toEqual(s);
+  });
+
+  test("publish_summary is offered only inside listed team repos", () => {
+    const git = (dir: string, ...a: string[]) => Bun.spawnSync(["git", "-C", dir, ...a], { stdout: "ignore", stderr: "ignore" });
+    const team = tmp("team");
+    git(team, "init", "-q");
+    git(team, "remote", "add", "origin", "https://github.com/team/repo.git");
+    const other = tmp("other");
+    git(other, "init", "-q");
+    git(other, "remote", "add", "origin", "https://github.com/me/private.git");
+    expect(summaryToolOffered(team)).toBe(false); // not installed
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
+    expect(summaryToolOffered(team)).toBe(true);
+    expect(summaryToolOffered(other)).toBe(false);
+    expect(summaryToolOffered(tmp("nogit"))).toBe(false);
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: true, require_summary: true });
+    expect(summaryToolOffered(team)).toBe(false); // emergency brake
   });
 });

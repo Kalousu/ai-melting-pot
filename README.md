@@ -44,8 +44,10 @@ AMP_DB_PATH=./data/dev.sqlite AMP_DEV_LOGIN=1 bun server/src/main.ts
    ```
 
 `install` trägt die Hooks in `~/.claude/settings.json` ein (Benutzer-Einstellungen, nie ins Repo, E3;
-vorher wird `settings.json.amp-backup` angelegt), registriert den MCP-Server `amp` im Benutzer-Scope und
-speichert den Token in `~/.config/amp/token` (Rechte 600).
+vorher wird `settings.json.amp-backup` angelegt), erlaubt dort das Werkzeug `mcp__amp__publish_summary`,
+registriert den MCP-Server `amp` im Benutzer-Scope und speichert den Token in `~/.config/amp/token` (Rechte 600).
+Der MCP-Server bietet `publish_summary` nur in den eingetragenen Team-Repos an; in allen anderen Projekten
+gibt es das Werkzeug nicht. `uninstall` entfernt Hooks und Erlaubnis wieder.
 
 | Befehl | Wirkung |
 | --- | --- |

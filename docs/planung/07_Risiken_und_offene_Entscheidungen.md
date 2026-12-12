@@ -29,6 +29,7 @@
 - [ ] VPS auswählen.
 - [x] Aufbewahrungsdauer der Ereignisse: 90 Tage (ADR 0002, D11).
 - [ ] Vor dem Probelauf: Transkript-Fehlererkennung mit aktueller Claude-Code-Version prüfen (ADR 0002, D4).
+- [ ] Dashboard-Design überarbeiten (Kevin, 12.12.2026: „kommt später“); 04 verlangt gutes Aussehen für die Akzeptanz.
 - [ ] Domain für das Dashboard festlegen und eine GitHub-OAuth-App anlegen.
 - [ ] Wer stellt den GitHub-Token (nur Leserechte, nur dieses Repo) aus?
 - [ ] E16 (signierte Freigaben) annehmen oder ablehnen.

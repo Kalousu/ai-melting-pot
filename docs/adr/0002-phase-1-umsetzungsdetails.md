@@ -1,6 +1,6 @@
 # ADR 0002 – Phase 1: Umsetzungsdetails zur Bestätigung
 
-- **Status:** Vorgeschlagen – umgesetzt, wartet auf Kevins Bestätigung (jeder Punkt ist einzeln umkehrbar)
+- **Status:** Angenommen (12.12.2026) – D1–D3 und D5–D16 von Kevin bestätigt; **D4 noch offen** (Folge-Spike ja/nein)
 - **Datum:** 12.12.2026
 - **Phase:** 1
 - **Kontext:** Beim Bau von `shared/`, `server/` und `agent/` waren Details zu entscheiden, die die Planung offen lässt. Keine der Entscheidungen E1–E16 wurde geändert. Wo eine Entscheidung eine Planungsregel berührt, steht das dabei.
@@ -24,7 +24,7 @@
 | D13 | Kennzahl Issue-Zuordnung (Abnahme 80 %) | Anteil der Werkzeugaufrufe der letzten 7 Tage, deren Sitzung ein Issue hat (auch nachträglich per PR oder manuell); nur auf Team-Ebene im Dashboard | Messbar ohne Einzelbewertung (10_Arbeitsregeln) | Anteil der Sitzungen oder der Zeit |
 | D14 | Entwicklungs-Login | `AMP_DEV_LOGIN=1` erlaubt `/auth/dev?login=…`, startet aber nur mit einer `localhost`-Adresse | Lokales Testen ohne OAuth-App; auf dem Server ausgeschlossen | Keiner |
 | D15 | Ereignis `session.idle` | Hat jetzt zusätzlich ein optionales Feld `branch`, weil der Agent den Branch während der Sitzung anlegen kann | Sonst bleibt der Branch der Sitzung auf `main` stehen | Eigenes Ereignis |
-| D16 | Werkzeuge für die Entwicklung | `typescript` und `@types/*` als **devDependencies** (nur Typprüfung, nicht ausgeliefert); Bun-Workspaces für `shared/`, `server/`, `agent/` | Bun prüft keine Typen; Workspaces sind in Bun eingebaut, kein Monorepo-Werkzeug | Ohne Typprüfung. **Braucht deine Zustimmung** (Abhängigkeitsregel) |
+| D16 | Werkzeuge für die Entwicklung | `typescript` und `@types/*` als **devDependencies** (nur Typprüfung, nicht ausgeliefert); Bun-Workspaces für `shared/`, `server/`, `agent/` | Bun prüft keine Typen; Workspaces sind in Bun eingebaut, kein Monorepo-Werkzeug | Ohne Typprüfung. Von Kevin zugelassen (Abhängigkeitsregel) |
 
 ## Nicht umgesetzt (bewusst)
 

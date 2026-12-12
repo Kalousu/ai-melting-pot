@@ -26,7 +26,8 @@
 - [ ] Forschungsfrage (geschärfte Fassung) und Hypothese mit dem Team bestätigen.
 - [ ] Zeitbudget für Spikes bis Phase 3 festlegen.
 - [ ] Alle 8 stimmen der Teilnahme und der Messung zu.
-- [ ] VPS auswählen; Aufbewahrungsdauer der Ereignisse festlegen.
+- [ ] VPS auswählen.
+- [x] Aufbewahrungsdauer der Ereignisse: 90 Tage (ADR 0002, D11).
 - [ ] Domain für das Dashboard festlegen und eine GitHub-OAuth-App anlegen.
 - [ ] Wer stellt den GitHub-Token (nur Leserechte, nur dieses Repo) aus?
 - [ ] E16 (signierte Freigaben) annehmen oder ablehnen.

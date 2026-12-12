@@ -77,7 +77,7 @@ Ein Bun-Prozess + eine SQLite-Datei auf einem VPS, davor Caddy für HTTPS (E10, 
 | `GITHUB_TOKEN` | Fine-grained Token, **nur Lesen**, nur dieses Repo (Issues, Pull requests, Metadata) – für die Abfrage alle paar Minuten |
 | `GITHUB_REPO` | `owner/name` des Team-Repos |
 | `GITHUB_POLL_MINUTES` | Abfrage-Intervall (Standard 5) |
-| `AMP_RETENTION_DAYS` | Aufbewahrung der Ereignisse in Tagen (Standard 90, `0` = unbegrenzt; Dauer noch offen, 07) |
+| `AMP_RETENTION_DAYS` | Aufbewahrung der Ereignisse in Tagen (Standard 90 laut ADR 0002 D11, `0` = unbegrenzt) |
 
 Secrets nur über Umgebungsvariablen bzw. eine Datei mit Rechten 600, nie ins Repo.
 
@@ -88,6 +88,15 @@ bun server/src/admin.ts add-person <github-login> "<Name>"
 bun server/src/admin.ts list
 bun server/src/admin.ts disable-person <github-login>    # sperrt Login und alle Tokens
 bun server/src/admin.ts revoke <identität>              # einzelnen Token sperren
+```
+
+Aktualisieren (manuell, bewusst ohne automatisches Deployment: GitHub bekommt keinen Zugriff auf den Server).
+Der Server holt den Code mit einem eigenen Deploy-Key, der nur dieses Repo lesen darf. `deploy/amp-update.sh`
+liegt als geprüfte Kopie in `/usr/local/sbin/amp-update`; Änderungen am Skript erst lesen, dann neu kopieren.
+
+```bash
+amp-update              # auf origin/main vorspulen, Pakete installieren, neu starten, /healthz prüfen
+amp-update <commit>     # auf einen bestimmten Stand zurück
 ```
 
 Backup (bei laufendem Server möglich):

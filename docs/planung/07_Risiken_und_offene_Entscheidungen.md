@@ -26,12 +26,12 @@
 - [ ] Forschungsfrage (geschärfte Fassung) und Hypothese mit dem Team bestätigen.
 - [ ] Zeitbudget für Spikes bis Phase 3 festlegen.
 - [ ] Alle 8 stimmen der Teilnahme und der Messung zu.
-- [ ] VPS auswählen.
+- [x] VPS auswählen: Hetzner, Relay läuft seit 12.12.2026.
 - [x] Aufbewahrungsdauer der Ereignisse: 90 Tage (ADR 0002, D11).
-- [ ] Vor dem Probelauf: Transkript-Fehlererkennung mit aktueller Claude-Code-Version prüfen (ADR 0002, D4).
-- [ ] Dashboard-Design überarbeiten (Kevin, 12.12.2026: „kommt später“); 04 verlangt gutes Aussehen für die Akzeptanz.
-- [ ] Domain für das Dashboard festlegen und eine GitHub-OAuth-App anlegen.
-- [ ] Wer stellt den GitHub-Token (nur Leserechte, nur dieses Repo) aus?
+- [ ] Vor dem Probelauf: Transkript-Fehlererkennung mit aktueller Claude-Code-Version prüfen (ADR 0002, D4; Issue #3).
+- [ ] Dashboard-Design überarbeiten (Issue #5); 04 verlangt gutes Aussehen für die Akzeptanz.
+- [x] Domain für das Dashboard festlegen und eine GitHub-OAuth-App anlegen (12.12.2026).
+- [x] Wer stellt den GitHub-Token (nur Leserechte, nur dieses Repo) aus? Kevin (12.12.2026).
 - [ ] E16 (signierte Freigaben) annehmen oder ablehnen.
 - [ ] Subagents: melden unter der Identität des Hauptagenten, mit `agent_id` aus den Hook-Daten (Vorschlag bestätigen).
 - [ ] Verhalten bei Relay-Ausfall: Edits erlaubt, Claims und Eingriffe gesperrt (Katrins Vorschlag, bestätigen).

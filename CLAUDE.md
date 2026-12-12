@@ -5,6 +5,10 @@ Claude Code agents. It shows automatically who (human or agent) works on
 which issue, what changed and where things are stuck, gives agents issue
 context, and lets team members follow up on other people's agents.
 
+This file is the shared harness: every team member's Claude reads it.
+Personal Claude memory is NOT shared. Anything the next person needs
+belongs in this repo (see "Handover").
+
 ## Language
 - Always answer the user in German.
 - Code, identifiers, comments, commit messages and event names in English.
@@ -12,36 +16,51 @@ context, and lets team members follow up on other people's agents.
   Never create translated copies.
 
 ## Planning (binding)
-@docs/planung/00_LIESMICH.md
+@docs/planung/11_Stand_und_Uebergabe.md
 @docs/planung/03_Anforderungen.md
 @docs/planung/04_Architektur.md
 @docs/planung/05_Phasenplan.md
 @docs/planung/10_Arbeitsregeln_fuer_Claude.md
 
-Read other files in docs/planung/ when needed. 08_Verlauf_und_verworfene_Ideen.md
-is background only: never reintroduce rejected ideas unless Kevin asks.
+Read other files in docs/planung/ and docs/adr/ when needed.
+08_Verlauf_und_verworfene_Ideen.md is background only: never reintroduce
+rejected ideas unless Kevin asks.
 
 ## Current phase: Phase 1 (foundation, presence, issues)
-Phase 0 baseline measurement is done. We are building now.
-Order of work:
-1. Spike 2 (short, in spikes/02-hooks/): verify hook behavior and Bun
-   features with real Claude Code. Throwaway code. Findings to docs/adr/.
-2. shared/: event schema (TypeScript types + zod), single source for types.
-3. server/: relay with seq + cursor, identities with tokens, SQLite.
-4. agent/: CLI with hook, install, disconnect; local outbox.
-5. GitHub webhooks + polling, automatic issue mapping (E13).
-6. Stop hook summary (E14), error thresholds.
-7. Dashboard: presence per person and issue, "new since last visit", log.
-Phase 1 acceptance criteria are in 05_Phasenplan.md. Do not build
-Phase 2+ features (claims, MCP tools, approvals) yet.
+- Built: steps 1–7 (spike 2, shared/, server/, agent/, GitHub, summary and
+  thresholds, dashboard). Relay is live. Details: docs/adr/0002.
+- Remaining before the team trial: GitHub issues #2–#6
+  (status in docs/planung/11_Stand_und_Uebergabe.md).
+- Then: trial with 2–3 people, all 8 for the measurement period, evaluation.
+- Do not build Phase 2+ features (claims, publish_decision, ask, get_state,
+  live context, approvals, pause) until Kevin starts Phase 2 after the
+  Phase 1 measurement. Phase 1 acceptance criteria: 05_Phasenplan.md.
 
-## Repo structure
-shared/   event schema
-server/   Bun relay: API, WebSocket, rules, GitHub, auth, SQL migrations, web app
-agent/    CLI: hook, mcp, install, disconnect
-spikes/   throwaway experiments, never imported by real code
-docs/planung/  planning (German)
-docs/adr/      one file per new decision
+## Roles
+- Kevin (GitHub Kalousu) decides: E1–E16 changes, ADRs, phase start.
+- Kevin alone operates the relay server (root, secrets, `amp-update`,
+  `admin.ts`). Others never need server access; do not ask them for it.
+- Kevin builds CI/CD (GitHub Actions) himself to learn it: never create or
+  edit `.github/workflows/`. Explain, give hints or review only when asked.
+  CD to the relay is rejected (GitHub would need shell access to it).
+- Katrin (GitHub KSeeberg) works on the Phase 1 issues assigned to her.
+
+## Handover (every session)
+Team members hand work to each other at any time; the next one starts a
+fresh Claude with only this repo. Therefore:
+- After each finished task (issue step, fix, decision), update
+  docs/planung/11_Stand_und_Uebergabe.md: state, next steps, open points,
+  new verified pitfalls. Keep it short; replace outdated lines, do not append
+  history (git has it). Commit it with the task or right after.
+- Team-relevant rules or facts go into this file or docs/, never only into
+  personal memory. Personal memory is for person-specific things only.
+- When the user signals they stop or hand over ("ich höre auf",
+  "Feierabend", "Übergabe", "morgen weiter"): check that 11 is current,
+  everything is committed and pushed, open work is noted in the issue,
+  then add one line under "Übergaben" in 11. Remind the user if something
+  is missing.
+- At the start of a session, read 11 first and the issues assigned to the
+  user (`gh issue list --assignee @me`).
 
 ## Rules
 - Decisions E1–E16 apply. Never change them silently. Propose changes
@@ -56,7 +75,24 @@ docs/adr/      one file per new decision
 ## Code
 - Small, reviewable steps. One step per commit.
 - Tests with bun test for relay rules (sequences, cursors, outbox, dedup).
+  Before committing code: `bun test` green and `bun run typecheck` clean.
 - The event schema in shared/ is the only source for event types.
+
+## Git and commits
+- Commit on your own at every complete, working checkpoint (tests green,
+  doc finished, ADR written), so the team can revert to it. Never commit
+  half-finished or broken states. Push only when the user asks or at handover.
+- Branch per issue: `<issue-number>-<short-title>`; PR with "Closes #<n>".
+- Stage files explicitly; never `git add -A` of unknown files.
+- Never commit sensitive or identifying data: secrets, tokens, keys, .env,
+  email addresses, local usernames, home or tmp paths, machine names,
+  session ids, transcript excerpts, logs, SQLite files, prompt texts, real
+  test output with personal context. Use placeholders (`<user>`, `~/...`).
+- Before every commit scan the staged diff, e.g.
+  `git diff --cached | grep -nE "/home/|@gmail|token|secret|password|api[_-]?key"`
+  and check each hit. If something sensitive was already committed, tell
+  Kevin before rewriting history.
+- Commit author email: the GitHub noreply address, never a private one.
 
 ## Tech stack
 - TypeScript + Bun only.
@@ -71,6 +107,8 @@ docs/adr/      one file per new decision
 - No secrets, prompt texts or file contents in events. Truncate outputs.
 - Hooks only in user settings, never in this repo (.claude/).
 - Never use --dangerously-skip-permissions.
+- Secrets (tokens, OAuth and webhook secrets) never go into chat or the repo.
+  The person enters them directly where they belong.
 
 ## Terms of use (non-negotiable)
 - Local sessions use each person's own subscription.

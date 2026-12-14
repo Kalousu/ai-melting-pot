@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>AI Melting Pot · Einstieg fürs Team</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#07080d}
+a{color:#b3a8ff}a:hover{color:#ddd8ff}
+.lp{font-family:"Hanken Grotesk","Segoe UI",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-variant-ligatures:none}
+.glass{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.022));border:1px solid rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 24px 60px -24px rgba(0,0,0,.7);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0) 38%);pointer-events:none}
+.navlink{color:#b4b8cc;text-decoration:none;font-size:15px;transition:color .2s ease}
+.navlink:hover{color:#ffffff}
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:10px;text-decoration:none;border-radius:12px;font-weight:600;transition:box-shadow .3s ease,background .3s ease}
+.btn-primary{color:#ffffff;background:linear-gradient(180deg,#6d57ff 0%,#4f35ef 55%,#4329dc 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(0,0,0,.25),0 0 0 1px rgba(124,104,255,.55),0 12px 32px -10px rgba(79,53,239,.85)}
+.btn-primary::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.35),transparent);transform:skewX(-18deg);transition:left .8s ease}
+.btn-primary:hover{color:#ffffff;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 0 0 1px rgba(150,132,255,.75),0 16px 44px -10px rgba(79,53,239,1)}
+.btn-primary:hover::after{left:125%}
+.btn-glass{color:#eef0f7;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.btn-glass:hover{color:#ffffff;background:rgba(255,255,255,.11)}
+.btn:focus-visible,.navlink:focus-visible,.copy:focus-visible,.flink:focus-visible{outline:2px solid #b3a8ff;outline-offset:3px}
+.flink{color:#b4b8cc;text-decoration:none}
+.flink:hover{color:#ffffff}
+.copy{font:500 13px "JetBrains Mono",ui-monospace,Consolas,monospace;color:#eef0f7;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:0 14px;min-height:44px;cursor:pointer;transition:background .2s ease}
+.copy:hover{background:rgba(255,255,255,.13)}
+@keyframes driftA{0%{transform:translate(0,0) rotate(0deg)}100%{transform:translate(-70px,26px) rotate(-2.2deg)}}
+@keyframes driftB{0%{transform:translate(0,0) rotate(0deg)}100%{transform:translate(54px,-30px) rotate(1.6deg)}}
+@keyframes run{from{stroke-dashoffset:90}to{stroke-dashoffset:-1000}}
+@keyframes breathe{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
+@keyframes feed{0%,17%{transform:translateY(0)}20%,37%{transform:translateY(-52px)}40%,57%{transform:translateY(-104px)}60%,77%{transform:translateY(-156px)}80%,97%{transform:translateY(-208px)}100%{transform:translateY(-260px)}}
+@keyframes travel{from{transform:translateX(-48px)}to{transform:translateX(120px)}}
+@keyframes travelY{from{transform:translateY(-40px)}to{transform:translateY(72px)}}
+@keyframes alertGlow{0%{box-shadow:0 0 0 0 rgba(255,180,249,0)}35%{box-shadow:0 0 0 5px rgba(255,180,249,.16),0 0 44px rgba(255,180,249,.22)}100%{box-shadow:0 0 0 0 rgba(255,180,249,0)}}
+@keyframes stepRun{from{transform:translateX(-30%)}to{transform:translateX(330%)}}
+.drift-a{transform-box:fill-box;transform-origin:center;animation:driftA 26s ease-in-out infinite alternate}
+.drift-b{transform-box:fill-box;transform-origin:center;animation:driftB 21s ease-in-out infinite alternate}
+.drift-c{transform-box:fill-box;transform-origin:center;animation:driftA 34s ease-in-out -9s infinite alternate-reverse}
+.run{stroke-dasharray:90 1400;animation:run 11s linear infinite}
+.run2{stroke-dasharray:60 1400;animation:run 15s linear -6s infinite}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#82fcc4;box-shadow:0 0 12px rgba(130,252,196,.8);animation:breathe 2.8s ease-in-out infinite}
+.feed{animation:feed 18s cubic-bezier(.65,0,.35,1) infinite}
+.conn-line{position:relative;overflow:hidden;width:100%;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.24),rgba(255,255,255,.04))}
+.conn-line i{position:absolute;top:-1px;left:0;width:48px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#82fcc4,transparent);animation:travel 2.6s ease-in-out infinite}
+.conn-v{position:relative;overflow:hidden;width:1px;height:100%;background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.24),rgba(255,255,255,.04))}
+.conn-v i{position:absolute;left:-1px;top:0;width:3px;height:40px;border-radius:3px;background:linear-gradient(180deg,transparent,#b3a8ff,transparent);animation:travelY 3.4s ease-in-out .8s infinite}
+.alert-once{animation:alertGlow 2.6s ease-out 1.4s 2}
+.step-track{position:relative;overflow:hidden;height:1px;background:rgba(255,255,255,.12)}
+.step-track i{position:absolute;top:-1px;left:0;width:30%;height:3px;background:linear-gradient(90deg,transparent,#8f7bff,#82fcc4,transparent);animation:stepRun 5s ease-in-out infinite}
+.still *{animation:none !important;transition:none !important}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+@media (max-width: 900px){.flow{grid-template-columns:minmax(0,1fr) !important;grid-template-rows:none !important;row-gap:16px !important}.flow > *{grid-column:1 !important;grid-row:auto !important}.flow .conn{display:none !important}}
+</style>
+</helmet>
+<div class="lp {{motionClass}}" style="position: relative; background: #07080d; color: #eef0f7; overflow: hidden">
+
+  <!-- HERO -->
+  <section id="top" style="position: relative; min-height: 900px; display: flex; flex-direction: column; overflow: hidden">
+    <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+      <svg width="100%" height="100%" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; display: block">
+        <defs>
+          <linearGradient id="rA" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#4f35ef" stop-opacity="0"></stop>
+            <stop offset="0.35" stop-color="#4f35ef" stop-opacity="0.95"></stop>
+            <stop offset="0.72" stop-color="#7a66ff" stop-opacity="0.75"></stop>
+            <stop offset="1" stop-color="#82fcc4" stop-opacity="0"></stop>
+          </linearGradient>
+          <linearGradient id="rB" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#82fcc4" stop-opacity="0"></stop>
+            <stop offset="0.48" stop-color="#82fcc4" stop-opacity="0.85"></stop>
+            <stop offset="0.78" stop-color="#c8fff0" stop-opacity="0.55"></stop>
+            <stop offset="1" stop-color="#4f35ef" stop-opacity="0"></stop>
+          </linearGradient>
+          <linearGradient id="rW" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ffffff" stop-opacity="0"></stop>
+            <stop offset="0.56" stop-color="#ffffff" stop-opacity="0.9"></stop>
+            <stop offset="1" stop-color="#ffffff" stop-opacity="0"></stop>
+          </linearGradient>
+          <filter id="b60" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="60"></feGaussianBlur></filter>
+          <filter id="b14" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="14"></feGaussianBlur></filter>
+          <filter id="b3" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3"></feGaussianBlur></filter>
+          <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix type="saturate" values="0"></feColorMatrix></filter>
+        </defs>
+        <ellipse cx="180" cy="-40" rx="520" ry="360" fill="#4f35ef" opacity="0.22" filter="url(#b60)"></ellipse>
+        <rect x="760" y="-120" width="240" height="900" fill="#ffffff" opacity="0.05" filter="url(#b60)" transform="rotate(-9 880 330)"></rect>
+        <g class="drift-a">
+          <path d="M -200 990 C 300 910, 760 770, 1640 190" stroke="url(#rA)" stroke-width="230" fill="none" opacity="0.30" filter="url(#b60)"></path>
+          <path d="M -200 950 C 360 870, 820 710, 1640 130" stroke="url(#rA)" stroke-width="72" fill="none" opacity="0.55" filter="url(#b14)"></path>
+        </g>
+        <g class="drift-b">
+          <path d="M -200 1020 C 420 910, 900 770, 1640 270" stroke="url(#rB)" stroke-width="34" fill="none" opacity="0.48" filter="url(#b14)"></path>
+          <path d="M -200 1010 C 430 900, 910 760, 1640 260" stroke="#82fcc4" stroke-width="1.2" fill="none" opacity="0.7"></path>
+          <path class="run2" pathLength="1000" d="M -200 1010 C 430 900, 910 760, 1640 260" stroke="#d9fff0" stroke-width="2.6" fill="none" filter="url(#b3)"></path>
+        </g>
+        <g class="drift-c">
+          <path d="M -200 935 C 360 855, 830 700, 1640 118" stroke="url(#rW)" stroke-width="1.6" fill="none" opacity="0.85"></path>
+          <path d="M -200 970 C 390 890, 860 745, 1640 200" stroke="#9d8cff" stroke-width="1" fill="none" opacity="0.6"></path>
+          <path class="run" pathLength="1000" d="M -200 935 C 360 855, 830 700, 1640 118" stroke="#ffffff" stroke-width="2.6" fill="none" filter="url(#b3)"></path>
+        </g>
+      </svg>
+      <svg width="100%" height="100%" style="position: absolute; inset: 0; display: block; mix-blend-mode: soft-light; opacity: 0.5"><rect width="100%" height="100%" filter="url(#grain)" opacity="0.5"></rect></svg>
+      <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 220px; background: linear-gradient(180deg, rgba(7,8,13,0), #07080d)"></div>
+    </div>
+
+    <header style="position: relative; z-index: 3; width: 100%; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: 26px clamp(20px, 4vw, 40px); display: flex; align-items: center; gap: 32px; flex-wrap: wrap">
+      <a href="#top" aria-label="AI Melting Pot, zum Seitenanfang" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #eef0f7">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <defs><radialGradient id="orb" cx="34%" cy="28%" r="78%"><stop offset="0" stop-color="#9483ff"></stop><stop offset="0.6" stop-color="#4f35ef"></stop><stop offset="1" stop-color="#2c1aa8"></stop></radialGradient></defs>
+          <circle cx="16" cy="16" r="15" fill="url(#orb)"></circle>
+          <path d="M6.5 18.5c3.2-1.8 5.8 1.6 9.5 0s6.3-1.8 9.5 0" stroke="#82fcc4" stroke-width="2" fill="none" stroke-linecap="round"></path>
+          <ellipse cx="12.5" cy="9" rx="6.5" ry="3.2" fill="#ffffff" opacity="0.38"></ellipse>
+          <circle cx="16" cy="16" r="14.5" fill="none" stroke="#ffffff" stroke-opacity="0.25"></circle>
+        </svg>
+        <span style="font-weight: 600; font-size: 17px; letter-spacing: -0.01em">AI Melting Pot</span>
+      </a>
+      <nav aria-label="Bereiche der Seite" style="display: flex; gap: 28px; flex-wrap: wrap; margin-left: auto; align-items: center">
+        <a class="navlink" href="#ablauf">So funktioniert’s</a>
+        <a class="navlink" href="#daten">Was geteilt wird</a>
+        <a class="navlink" href="#einrichten">Einrichten</a>
+      </nav>
+      <a class="btn btn-glass" href="Login.dc.html" style="padding: 0 18px; min-height: 44px; font-size: 15px">Anmelden</a>
+    </header>
+
+    <div style="position: relative; z-index: 2; flex: 1; width: 100%; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: clamp(56px, 8vw, 118px) clamp(20px, 4vw, 40px) 96px; display: flex; flex-direction: column; gap: 44px">
+      <div style="display: flex; flex-direction: column; gap: 26px">
+        <p class="mono" style="margin: 0; font-size: 13px; letter-spacing: 0.04em; color: #b4b8cc">Team-Dashboard für Menschen und Claude-Code-Agenten</p>
+        <h1 style="margin: 0; font-size: clamp(48px, 7.2vw, 104px); line-height: 0.98; font-weight: 300; letter-spacing: -0.04em; text-wrap: balance">Wer arbeitet woran,<br><span style="color: #9aa0bd">und wo hakt es?</span></h1>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-end; justify-content: space-between">
+        <div style="flex: 1 1 460px; max-width: 580px; min-width: 0; display: flex; flex-direction: column; gap: 34px">
+          <p style="margin: 0; font-size: 20px; line-height: 1.55; color: #b4b8cc; text-wrap: pretty">Das Dashboard zeigt, welcher Mensch und welcher Agent an welchem Issue arbeitet, was seit deinem letzten Besuch passiert ist und wo jemand festhängt. Pflegen muss das niemand: Claude-Code-Hooks und GitHub liefern die Daten.</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 22px; align-items: center">
+            <a class="btn btn-primary" href="Login.dc.html" style="padding: 0 24px; min-height: 56px; font-size: 17px">
+              <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>
+              Mit GitHub anmelden
+            </a>
+            <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #9aa0bd">Nur für freigeschaltete Konten.<br>Der Login liest deine GitHub-Identität, keine Repos.</p>
+          </div>
+        </div>
+
+        <figure class="glass" style="margin: 0; flex: 0 1 480px; min-width: 0; box-sizing: border-box; padding: 18px 22px 8px; border-radius: 22px">
+          <figcaption class="mono" style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">
+            <span style="display: flex; align-items: center; gap: 10px"><span class="live"></span>Protokoll</span>
+            <span>Beispieldaten</span>
+          </figcaption>
+          <div style="height: 208px; overflow: hidden; margin-top: 10px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 100%); mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 100%)">
+            <ol class="feed" style="list-style: none; margin: 0; padding: 0">
+              <li style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:38</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">dana</span><span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">PR #61 geöffnet · Checkout-Seite</span></li>
+              <li style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:40</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">anna-main</span><span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">#42 · Zusammenfassung gemeldet</span></li>
+              <li style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:41</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">cem-main</span><span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Edit src/search/index.ts</span></li>
+              <li style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:43</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">ben-main</span><span style="font-size: 14px; color: #ffb4f9; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden"><span aria-hidden="true" style="flex: none; width: 7px; height: 7px; background: #ffb4f9; transform: rotate(45deg)"></span>#51 · 3× derselbe Fehler</span></li>
+              <li style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:44</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">emil-main</span><span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">#63 · Sitzung gestartet</span></li>
+              <li aria-hidden="true" style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:38</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">dana</span><span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">PR #61 geöffnet · Checkout-Seite</span></li>
+              <li aria-hidden="true" style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:40</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">anna-main</span><span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">#42 · Zusammenfassung gemeldet</span></li>
+              <li aria-hidden="true" style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:41</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">cem-main</span><span style="font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Edit src/search/index.ts</span></li>
+              <li aria-hidden="true" style="height: 52px; display: grid; grid-template-columns: 48px 92px minmax(0, 1fr); gap: 12px; align-items: center; border-top: 1px solid rgba(255,255,255,.07)"><time class="mono" style="font-size: 12px; color: #9aa0bd">19:43</time><span class="mono" style="font-size: 12.5px; color: #b3a8ff">ben-main</span><span style="font-size: 14px; color: #ffb4f9; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden"><span aria-hidden="true" style="flex: none; width: 7px; height: 7px; background: #ffb4f9; transform: rotate(45deg)"></span>#51 · 3× derselbe Fehler</span></li>
+            </ol>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- WARUM -->
+  <section aria-labelledby="warum" style="position: relative; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: clamp(64px, 8vw, 120px) clamp(20px, 4vw, 40px) clamp(64px, 7vw, 100px)">
+    <h2 id="warum" class="mono" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa0bd">Warum</h2>
+    <p style="margin: 28px 0 0; max-width: 1100px; font-size: clamp(28px, 3.2vw, 46px); line-height: 1.2; font-weight: 300; letter-spacing: -0.02em; text-wrap: pretty">Acht Leute, ein Repo, viele Agenten. Branch-Namen veralten, Zuweisungen stimmen nicht, und was ein Agent getan hat, steht bestenfalls in einer Commit-Nachricht. <span style="color: #9aa0bd">Was Menschen von Hand pflegen müssen, ist nach zwei Wochen veraltet. Darum pflegt hier niemand etwas von Hand.</span></p>
+  </section>
+
+  <!-- ABLAUF -->
+  <section id="ablauf" aria-labelledby="ablauf-h" style="position: relative; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: clamp(56px, 7vw, 100px) clamp(20px, 4vw, 40px)">
+    <div style="display: flex; flex-wrap: wrap; gap: 24px 64px; align-items: flex-end; justify-content: space-between">
+      <div style="flex: 1 1 520px; min-width: 0">
+        <p class="mono" style="margin: 0 0 20px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa0bd">So funktioniert’s</p>
+        <h2 id="ablauf-h" style="margin: 0; font-size: clamp(34px, 4.2vw, 60px); line-height: 1.04; font-weight: 300; letter-spacing: -0.03em">Alles ist ein Ereignis.</h2>
+      </div>
+      <p style="flex: 0 1 440px; margin: 0; font-size: 17px; line-height: 1.6; color: #b4b8cc">Präsenz, Protokoll und Warnungen sind nur verschiedene Sichten auf dieselbe Liste von Ereignissen. Alle Verbindungen gehen vom Laptop nach außen, auf deinem Rechner ist kein Port offen.</p>
+    </div>
+
+    <div class="flow" style="margin-top: 64px; display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr) 120px minmax(0, 1fr); grid-template-rows: auto 72px auto">
+      <article class="glass" style="grid-column: 1; grid-row: 1; border-radius: 22px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+        <p class="mono" style="margin: 0; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #9aa0bd">Dein Laptop</p>
+        <h3 style="margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.01em">Claude Code + Hooks</h3>
+        <p style="margin: 0; font-size: 15.5px; line-height: 1.6; color: #b4b8cc">Beim Start, vor und nach jedem Werkzeug und beim Stop ruft Claude Code den Connector <span class="mono" style="font-size: 14px; color: #eef0f7">amp</span> auf. Er schickt nur Felder aus einer festen Liste.</p>
+        <p class="mono" style="margin: auto 0 0; padding-top: 10px; font-size: 12.5px; color: #9aa0bd">~/.claude/settings.json</p>
+      </article>
+      <div class="conn" aria-hidden="true" style="grid-column: 2; grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 8px">
+        <span class="conn-line"><i></i></span>
+        <span class="mono" style="font-size: 11.5px; color: #9aa0bd; text-align: center; line-height: 1.5">HTTPS<br>Outbox bei Ausfall</span>
+      </div>
+      <article class="glass" style="grid-column: 3; grid-row: 1; border-radius: 22px; padding: 28px; display: flex; flex-direction: column; gap: 14px; border-color: rgba(143,123,255,.35); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 0 0 1px rgba(79,53,239,.18), 0 30px 80px -30px rgba(79,53,239,.55)">
+        <p class="mono" style="margin: 0; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #b3a8ff">Relay</p>
+        <h3 style="margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.01em">Ein Bun-Prozess, eine SQLite-Datei</h3>
+        <p style="margin: 0; font-size: 15.5px; line-height: 1.6; color: #b4b8cc">Gibt jedem Ereignis eine fortlaufende Nummer, verwirft Duplikate und erkennt Fehler-Schwellen, zum Beispiel dreimal denselben Fehler.</p>
+        <p class="mono" style="margin: auto 0 0; padding-top: 10px; font-size: 12.5px; color: #9aa0bd">dashboard.kalousu.de</p>
+      </article>
+      <div class="conn" aria-hidden="true" style="grid-column: 4; grid-row: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 8px">
+        <span class="conn-line"><i style="animation-delay: 1.3s"></i></span>
+        <span class="mono" style="font-size: 11.5px; color: #9aa0bd; text-align: center; line-height: 1.5">WebSocket<br>live</span>
+      </div>
+      <article class="glass" style="grid-column: 5; grid-row: 1; border-radius: 22px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+        <p class="mono" style="margin: 0; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #9aa0bd">Für das Team</p>
+        <h3 style="margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.01em">Dashboard</h3>
+        <p style="margin: 0; font-size: 15.5px; line-height: 1.6; color: #b4b8cc">Neues erscheint nach Issue gruppiert. Normale Arbeit ist eingeklappt, festhängende Agenten stehen oben.</p>
+        <p class="mono" style="margin: auto 0 0; padding-top: 10px; font-size: 12.5px; color: #9aa0bd">Login mit GitHub</p>
+      </article>
+      <div class="conn" aria-hidden="true" style="grid-column: 3; grid-row: 2; display: flex; align-items: center; justify-content: center; gap: 14px">
+        <span class="conn-v"><i></i></span>
+        <span class="mono" style="font-size: 11.5px; color: #9aa0bd">Webhooks + Abfrage alle 5 min</span>
+      </div>
+      <article class="glass" style="grid-column: 3; grid-row: 3; border-radius: 18px; padding: 22px 28px; display: flex; gap: 16px; align-items: flex-start">
+        <svg width="22" height="22" viewBox="0 0 16 16" fill="#eef0f7" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h3 style="margin: 0; font-size: 19px; font-weight: 500">GitHub</h3>
+          <p style="margin: 0; font-size: 15px; line-height: 1.55; color: #b4b8cc">Issues, Branches, Pushes und PRs. So sind auch Menschen sichtbar, die ohne Agent arbeiten.</p>
+        </div>
+      </article>
+    </div>
+
+    <dl style="margin: 80px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 32px 40px">
+      <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 22px; border-top: 1px solid rgba(255,255,255,.12)">
+        <dt style="font-size: 40px; font-weight: 300; letter-spacing: -0.03em">unter 2 s</dt>
+        <dd style="margin: 0; font-size: 15px; line-height: 1.55; color: #b4b8cc">bis ein Agent im Dashboard erscheint. Gemessen mit Claude Code gegen das Live-Relay.</dd>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 22px; border-top: 1px solid rgba(255,255,255,.12)">
+        <dt style="font-size: 40px; font-weight: 300; letter-spacing: -0.03em">3× derselbe Fehler</dt>
+        <dd style="margin: 0; font-size: 15px; line-height: 1.55; color: #b4b8cc">löst eine Warnung aus, die oben im Dashboard steht.</dd>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 22px; border-top: 1px solid rgba(255,255,255,.12)">
+        <dt style="font-size: 40px; font-weight: 300; letter-spacing: -0.03em">nichts verloren</dt>
+        <dd style="margin: 0; font-size: 15px; line-height: 1.55; color: #b4b8cc">Fällt das Relay aus, puffert die Outbox. Danach kommt alles an, ohne Duplikate.</dd>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 22px; border-top: 1px solid rgba(255,255,255,.12)">
+        <dt style="font-size: 40px; font-weight: 300; letter-spacing: -0.03em">ca. 300 ms</dt>
+        <dd style="margin: 0; font-size: 15px; line-height: 1.55; color: #b4b8cc">wartet ein Melde-Hook höchstens. Den Rest schickt ein Hintergrundprozess.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- WAS DU SIEHST -->
+  <section aria-labelledby="sicht-h" style="position: relative; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: clamp(56px, 7vw, 100px) clamp(20px, 4vw, 40px)">
+    <div style="display: flex; flex-wrap: wrap; gap: 48px 72px">
+      <div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+        <p class="mono" style="margin: 0; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa0bd">Was du siehst</p>
+        <h2 id="sicht-h" style="margin: 0; font-size: clamp(34px, 4.2vw, 60px); line-height: 1.04; font-weight: 300; letter-spacing: -0.03em">Ruhig, bis etwas ist.</h2>
+        <p style="margin: 0; max-width: 420px; font-size: 17px; line-height: 1.6; color: #b4b8cc">Das Dashboard zeigt Ausnahmen, nicht jeden Schritt. Einzelne Werkzeugaufrufe gibt es nur in der Detailansicht, zehn Änderungen an einer Datei sind ein Eintrag.</p>
+        <p style="margin: 0; max-width: 420px; font-size: 17px; line-height: 1.6; color: #b4b8cc">Startansicht ist immer: neu seit deinem letzten Besuch, nach Issue gruppiert, zuerst deine eigenen.</p>
+      </div>
+
+      <div style="flex: 1.5 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 36px">
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+          <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Oben, was Hilfe braucht</figcaption>
+          <div class="alert-once" style="border-radius: 16px; padding: 18px 22px; background: linear-gradient(180deg, rgba(255,180,249,.10), rgba(255,180,249,.04)); border: 1px solid rgba(255,180,249,.34); box-shadow: inset 0 1px 0 rgba(255,255,255,.10); display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center">
+            <span aria-hidden="true" style="flex: none; width: 10px; height: 10px; background: #ffb4f9; transform: rotate(45deg); box-shadow: 0 0 14px rgba(255,180,249,.8)"></span>
+            <span style="font-size: 16px; font-weight: 600">Ben</span>
+            <span class="mono" style="font-size: 13px; color: #b4b8cc">ben-main · #51 Warenkorb-API</span>
+            <span style="font-size: 16px; color: #ffb4f9; font-weight: 500">3× derselbe Fehler (Bash)</span>
+            <span style="margin-left: auto; font-size: 14px; color: #9aa0bd">seit 4 min</span>
+          </div>
+        </figure>
+
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+          <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Eine Zeile pro Person</figcaption>
+          <div class="glass" style="border-radius: 16px; padding: 16px 22px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center">
+            <span style="font-size: 16px; font-weight: 600; min-width: 64px">Anna</span>
+            <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #82fcc4"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #82fcc4; box-shadow: 0 0 10px rgba(130,252,196,.7)"></span>läuft</span>
+            <span class="mono" style="font-size: 13px; color: #b4b8cc">anna-main</span>
+            <span style="font-size: 15px">#42 Login mit GitHub</span>
+            <span style="margin-left: auto; font-size: 14px; color: #9aa0bd">aus Branch · seit 35 min</span>
+          </div>
+        </figure>
+
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+          <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Eine Zusammenfassung pro Lauf</figcaption>
+          <div class="glass" style="border-radius: 16px; padding: 20px 22px; display: flex; flex-direction: column; gap: 16px">
+            <p class="mono" style="margin: 0; font-size: 12.5px; color: #9aa0bd">anna-main · #42 · vor 1 h</p>
+            <dl style="margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 16px 28px">
+              <div style="display: flex; flex-direction: column; gap: 6px"><dt style="font-size: 13px; color: #82fcc4; font-weight: 600">Erledigt</dt><dd style="margin: 0; font-size: 15px; line-height: 1.5">GitHub-OAuth eingebaut, Session-Cookie gesetzt</dd></div>
+              <div style="display: flex; flex-direction: column; gap: 6px"><dt style="font-size: 13px; color: #b4b8cc; font-weight: 600">Offen</dt><dd style="margin: 0; font-size: 15px; line-height: 1.5">Logout fehlt noch</dd></div>
+              <div style="display: flex; flex-direction: column; gap: 6px"><dt style="font-size: 13px; color: #b3a8ff; font-weight: 600">Nächster Schritt</dt><dd style="margin: 0; font-size: 15px; line-height: 1.5">Logout und Tests</dd></div>
+            </dl>
+          </div>
+        </figure>
+
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+          <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Auch ohne Agent sichtbar</figcaption>
+          <div class="glass" style="border-radius: 16px; padding: 16px 22px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center">
+            <span style="font-size: 16px; font-weight: 600; min-width: 64px">Dana</span>
+            <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #b4b8cc"><svg width="14" height="14" viewBox="0 0 16 16" fill="#b4b8cc" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>GitHub</span>
+            <span style="font-size: 15px">PR #61 geöffnet · #60 Checkout-Seite</span>
+            <span style="margin-left: auto; font-size: 14px; color: #9aa0bd">aus PR · vor 12 min</span>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- DATEN -->
+  <section id="daten" aria-labelledby="daten-h" style="position: relative; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: clamp(56px, 7vw, 100px) clamp(20px, 4vw, 40px)">
+    <p class="mono" style="margin: 0 0 20px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa0bd">Transparenz</p>
+    <h2 id="daten-h" style="margin: 0; font-size: clamp(34px, 4.2vw, 60px); line-height: 1.04; font-weight: 300; letter-spacing: -0.03em">Was von dir geteilt wird</h2>
+    <p style="margin: 22px 0 0; max-width: 640px; font-size: 17px; line-height: 1.6; color: #b4b8cc">Nur aus Repos, die du bei der Einrichtung einträgst. In allen anderen Projekten meldet der Connector nichts. Mitmachen ist freiwillig.</p>
+
+    <div style="margin-top: 52px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 24px">
+      <div class="glass" style="border-radius: 22px; padding: 30px 32px; display: flex; flex-direction: column; gap: 20px">
+        <h3 style="margin: 0; font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 12px"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="#82fcc4" stroke-width="1.5"></circle><path d="M6 10.4l2.6 2.6L14.2 7.4" fill="none" stroke="#82fcc4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>Wird geteilt</h3>
+        <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column">
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Sitzung Start und Ende</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Welches Werkzeug lief</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Dateipfad relativ zum Repo oder gekürzter Befehl, ohne Secrets</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Gekürzte Fehlermeldungen</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Issue-Nummer aus deinem Auftrag, nur die Nummer</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Branch-Name</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Die Zusammenfassung deines Agenten</li>
+        </ul>
+      </div>
+      <div class="glass" style="border-radius: 22px; padding: 30px 32px; display: flex; flex-direction: column; gap: 20px">
+        <h3 style="margin: 0; font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 12px"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="#b4b8cc" stroke-width="1.5"></circle><path d="M7 7l6 6M13 7l-6 6" fill="none" stroke="#b4b8cc" stroke-width="1.6" stroke-linecap="round"></path></svg>Wird nie geteilt</h3>
+        <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column">
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Prompt-Texte</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Datei-Inhalte</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Werkzeug-Ausgaben</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Antworten von Claude</li>
+          <li style="padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 16px; line-height: 1.5">Alles, was wie ein Schlüssel oder Token aussieht</li>
+        </ul>
+        <p style="margin: auto 0 0; padding-top: 8px; font-size: 15px; line-height: 1.55; color: #b4b8cc">Ereignisse liegen 90 Tage auf dem Relay, dann werden sie gelöscht. Auswertungen gibt es nur für das ganze Team, keine Ranglisten.</p>
+      </div>
+    </div>
+
+    <div style="margin-top: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 24px">
+      <div style="display: flex; gap: 20px; align-items: baseline; padding: 22px 4px; border-top: 1px solid rgba(255,255,255,.10)">
+        <code class="mono" style="flex: none; font-size: 15px; color: #eef0f7">amp status</code>
+        <span style="font-size: 15.5px; line-height: 1.55; color: #b4b8cc">zeigt Verbindung, Projekte, Outbox und was gerade geteilt wird.</span>
+      </div>
+      <div style="display: flex; gap: 20px; align-items: baseline; padding: 22px 4px; border-top: 1px solid rgba(255,255,255,.10)">
+        <code class="mono" style="flex: none; font-size: 15px; color: #eef0f7">amp disconnect</code>
+        <span style="font-size: 15.5px; line-height: 1.55; color: #b4b8cc">ist die Notbremse: Hooks tun nichts mehr, ungesendete Ereignisse werden gelöscht.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- EINRICHTEN -->
+  <section id="einrichten" aria-labelledby="ein-h" style="position: relative; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: clamp(56px, 7vw, 100px) clamp(20px, 4vw, 40px)">
+    <div style="display: flex; flex-wrap: wrap; gap: 24px 64px; align-items: flex-end; justify-content: space-between">
+      <div style="flex: 1 1 520px; min-width: 0">
+        <p class="mono" style="margin: 0 0 20px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa0bd">Einrichten</p>
+        <h2 id="ein-h" style="margin: 0; font-size: clamp(34px, 4.2vw, 60px); line-height: 1.04; font-weight: 300; letter-spacing: -0.03em">Drei Schritte.<br><span style="color: #9aa0bd">Ziel: unter einer Minute.</span></h2>
+      </div>
+      <p style="flex: 0 1 420px; margin: 0; font-size: 17px; line-height: 1.6; color: #b4b8cc">Du brauchst Bun und einen Klon dieses Repos. Die Hooks landen in deinen Benutzer-Einstellungen, nie im Team-Repo. Vorher legt <span class="mono" style="font-size: 15px; color: #eef0f7">install</span> eine Sicherung an.</p>
+    </div>
+
+    <div class="step-track" aria-hidden="true" style="margin-top: 60px"><i></i></div>
+    <ol style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 40px">
+      <li style="padding-top: 28px; display: flex; flex-direction: column; gap: 14px; min-width: 0">
+        <span class="mono" style="font-size: 13px; color: #b3a8ff">01</span>
+        <h3 style="margin: 0; font-size: 22px; font-weight: 500">Token holen</h3>
+        <p style="margin: 0; font-size: 15.5px; line-height: 1.6; color: #b4b8cc">Mit GitHub anmelden, unten auf „Agent verbinden“, einen Namen wie <span class="mono" style="font-size: 14px; color: #eef0f7">main</span> eingeben. Der Token wird nur ein einziges Mal angezeigt.</p>
+      </li>
+      <li style="padding-top: 28px; display: flex; flex-direction: column; gap: 14px; min-width: 0">
+        <span class="mono" style="font-size: 13px; color: #b3a8ff">02</span>
+        <h3 style="margin: 0; font-size: 22px; font-weight: 500">Repo klonen</h3>
+        <p style="margin: 0; font-size: 15.5px; line-height: 1.6; color: #b4b8cc">Einmal pro Rechner, dann <span class="mono" style="font-size: 14px; color: #eef0f7">bun install</span>.</p>
+        <div class="glass" style="border-radius: 14px; padding: 6px 6px 6px 16px; display: flex; gap: 12px; align-items: center; background: rgba(0,0,0,.35)">
+          <code class="mono" style="flex: 1; min-width: 0; font-size: 13px; line-height: 1.6; color: #eef0f7; overflow-wrap: anywhere">git clone https://github.com/Kalousu/ai-melting-pot</code>
+          <button class="copy" type="button" onClick="{{copyClone}}" aria-label="Befehl zum Klonen kopieren">{{cloneLabel}}</button>
+        </div>
+      </li>
+      <li style="padding-top: 28px; display: flex; flex-direction: column; gap: 14px; min-width: 0">
+        <span class="mono" style="font-size: 13px; color: #b3a8ff">03</span>
+        <h3 style="margin: 0; font-size: 22px; font-weight: 500">Im Team-Repo installieren</h3>
+        <p style="margin: 0; font-size: 15.5px; line-height: 1.6; color: #b4b8cc">Den Token einfügen, wenn danach gefragt wird. Pfad zu deinem Klon anpassen.</p>
+        <div class="glass" style="border-radius: 14px; padding: 6px 6px 6px 16px; display: flex; gap: 12px; align-items: center; background: rgba(0,0,0,.35)">
+          <code class="mono" style="flex: 1; min-width: 0; font-size: 13px; line-height: 1.6; color: #eef0f7; overflow-wrap: anywhere">bun ~/ai-melting-pot/agent/src/cli.ts install --relay https://dashboard.kalousu.de</code>
+          <button class="copy" type="button" onClick="{{copyInstall}}" aria-label="Installationsbefehl kopieren">{{installLabel}}</button>
+        </div>
+      </li>
+    </ol>
+    <p style="margin: 44px 0 0; max-width: 760px; font-size: 15.5px; line-height: 1.6; color: #b4b8cc">Danach eine <span style="color: #eef0f7">neue</span> Claude-Code-Sitzung starten. Hooks wirken sofort, der neu eingetragene MCP-Server erst in neuen Sitzungen. Wieder entfernen: <span class="mono" style="font-size: 14px; color: #eef0f7">amp uninstall</span>.</p>
+  </section>
+
+  <!-- GRUNDSÄTZE -->
+  <section aria-labelledby="gs-h" style="position: relative; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: clamp(56px, 7vw, 100px) clamp(20px, 4vw, 40px)">
+    <p class="mono" style="margin: 0 0 20px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa0bd">Grundsätze</p>
+    <h2 id="gs-h" style="margin: 0; font-size: clamp(34px, 4.2vw, 60px); line-height: 1.04; font-weight: 300; letter-spacing: -0.03em">Was das System nicht darf</h2>
+    <ol style="margin: 56px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 0 56px">
+      <li style="padding: 30px 0 36px; border-top: 1px solid rgba(255,255,255,.12); display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 12px">
+        <span class="mono" style="font-size: 13px; color: #b3a8ff; padding-top: 8px">01</span>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h3 style="margin: 0; font-size: 26px; font-weight: 400; letter-spacing: -0.01em">Der Server erlaubt nie etwas.</h3><p style="margin: 0; font-size: 16px; line-height: 1.6; color: #b4b8cc">Vom Relay nimmt der Connector nur Einschränkungen an, nie eine Erlaubnis. Ein übernommener Server kann deinen Agenten nichts freigeben.</p></div>
+      </li>
+      <li style="padding: 30px 0 36px; border-top: 1px solid rgba(255,255,255,.12); display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 12px">
+        <span class="mono" style="font-size: 13px; color: #b3a8ff; padding-top: 8px">02</span>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h3 style="margin: 0; font-size: 26px; font-weight: 400; letter-spacing: -0.01em">Keine Hooks im Repo.</h3><p style="margin: 0; font-size: 16px; line-height: 1.6; color: #b4b8cc">Wer das Team-Repo klont, bekommt keine fremden Hooks. Eingerichtet wird nur in deinen eigenen Benutzer-Einstellungen.</p></div>
+      </li>
+      <li style="padding: 30px 0 36px; border-top: 1px solid rgba(255,255,255,.12); display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 12px">
+        <span class="mono" style="font-size: 13px; color: #b3a8ff; padding-top: 8px">03</span>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h3 style="margin: 0; font-size: 26px; font-weight: 400; letter-spacing: -0.01em">Dein Abo bleibt deins.</h3><p style="margin: 0; font-size: 16px; line-height: 1.6; color: #b4b8cc">Agenten laufen lokal mit deinem eigenen Claude-Abo. Auf dem Server läuft keine KI.</p></div>
+      </li>
+      <li style="padding: 30px 0 36px; border-top: 1px solid rgba(255,255,255,.12); display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 12px">
+        <span class="mono" style="font-size: 13px; color: #b3a8ff; padding-top: 8px">04</span>
+        <div style="display: flex; flex-direction: column; gap: 10px"><h3 style="margin: 0; font-size: 26px; font-weight: 400; letter-spacing: -0.01em">Keine Ranglisten.</h3><p style="margin: 0; font-size: 16px; line-height: 1.6; color: #b4b8cc">Das Dashboard zeigt Arbeit an Issues. Es bewertet keine Personen und vergleicht niemanden.</p></div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- CTA -->
+  <section aria-labelledby="cta-h" style="position: relative; overflow: hidden; margin-top: 40px">
+    <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+      <svg width="100%" height="100%" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; display: block">
+        <g class="drift-b">
+          <path d="M -200 640 C 340 560, 820 420, 1640 40" stroke="url(#rA)" stroke-width="120" fill="none" opacity="0.32" filter="url(#b60)"></path>
+          <path d="M -200 610 C 380 530, 860 400, 1640 20" stroke="url(#rW)" stroke-width="1.4" fill="none" opacity="0.7"></path>
+          <path class="run" pathLength="1000" d="M -200 610 C 380 530, 860 400, 1640 20" stroke="#ffffff" stroke-width="2.4" fill="none" filter="url(#b3)"></path>
+          <path d="M -200 660 C 420 570, 900 450, 1640 110" stroke="#82fcc4" stroke-width="1" fill="none" opacity="0.55"></path>
+        </g>
+      </svg>
+    </div>
+    <div style="position: relative; z-index: 2; max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: clamp(80px, 9vw, 140px) clamp(20px, 4vw, 40px); display: flex; flex-direction: column; gap: 32px; align-items: flex-start">
+      <h2 id="cta-h" style="margin: 0; max-width: 820px; font-size: clamp(36px, 4.8vw, 68px); line-height: 1.02; font-weight: 300; letter-spacing: -0.035em">Sieh nach, wer gerade woran arbeitet.</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 22px; align-items: center">
+        <a class="btn btn-primary" href="Login.dc.html" style="padding: 0 24px; min-height: 56px; font-size: 17px">
+          <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>
+          Mit GitHub anmelden
+        </a>
+        <p style="margin: 0; font-size: 15px; line-height: 1.5; color: #b4b8cc">Noch nicht freigeschaltet? Kevin schaltet neue Personen auf dem Relay frei.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer style="position: relative; border-top: 1px solid rgba(255,255,255,.08)">
+    <div style="max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: 40px clamp(20px, 4vw, 40px) 48px; display: flex; flex-direction: column; gap: 32px">
+      <div style="display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: center">
+        <span style="display: flex; align-items: center; gap: 10px; font-size: 15px; color: #eef0f7">
+          <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="url(#orb)"></circle><path d="M6.5 18.5c3.2-1.8 5.8 1.6 9.5 0s6.3-1.8 9.5 0" stroke="#82fcc4" stroke-width="2" fill="none" stroke-linecap="round"></path><ellipse cx="12.5" cy="9" rx="6.5" ry="3.2" fill="#ffffff" opacity="0.38"></ellipse></svg>
+          AI Melting Pot
+          <span style="color: #9aa0bd">· internes Werkzeug, Phase 1</span>
+        </span>
+        <nav aria-label="Fußzeile" style="display: flex; flex-wrap: wrap; gap: 8px 28px; margin-left: auto; font-size: 15px">
+          <a class="flink" href="https://github.com/Kalousu/ai-melting-pot">Repo auf GitHub</a>
+          <a class="flink" href="#impressum">Impressum</a>
+          <a class="flink" href="#datenschutz">Datenschutz</a>
+        </nav>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 16px 40px; font-size: 14px; line-height: 1.6; color: #9aa0bd">
+        <p id="impressum" style="margin: 0"><span style="color: #b4b8cc">Impressum:</span> [NAME, ANSCHRIFT, KONTAKT · trägt der Betreiber ein]</p>
+        <p id="datenschutz" style="margin: 0"><span style="color: #b4b8cc">Datenschutz:</span> [ERKLÄRUNG · trägt der Betreiber ein]. Was gespeichert wird, steht oben unter „Was von dir geteilt wird“.</p>
+      </div>
+      <p style="margin: 0; font-size: 13px; color: #9aa0bd">© 2026</p>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"motion":{"editor":"boolean","default":true,"section":"Bewegung"},"$preview":{"width":1440,"height":6650}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { copied: null };
+  }
+  copy(which, text) {
+    try { if (navigator.clipboard) navigator.clipboard.writeText(text); } catch (e) {}
+    this.setState({ copied: which });
+    clearTimeout(this._t);
+    this._t = setTimeout(() => this.setState({ copied: null }), 1800);
+  }
+  componentWillUnmount() { clearTimeout(this._t); }
+  renderVals() {
+    const motion = this.props.motion ?? true;
+    const c = this.state.copied;
+    return {
+      motionClass: motion ? '' : 'still',
+      cloneLabel: c === 'clone' ? 'Kopiert' : 'Kopieren',
+      installLabel: c === 'install' ? 'Kopiert' : 'Kopieren',
+      copyClone: () => this.copy('clone', 'git clone https://github.com/Kalousu/ai-melting-pot && cd ai-melting-pot && bun install'),
+      copyInstall: () => this.copy('install', 'bun ~/ai-melting-pot/agent/src/cli.ts install --relay https://dashboard.kalousu.de')
+    };
+  }
+}
+</script>
+</body>
+</html>

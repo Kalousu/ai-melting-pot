@@ -1,0 +1,223 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "App-Agent.dc.html": {
+      "expand": "fill",
+      "h": 1150,
+      "is_interactive": true,
+      "page": "app",
+      "title": "Agent-Detail",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "App-Issue.dc.html": {
+      "expand": "fill",
+      "h": 1020,
+      "is_interactive": true,
+      "page": "app",
+      "title": "Issue-Ansicht",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "App-Mobil.dc.html": {
+      "h": 1670,
+      "is_interactive": true,
+      "page": "app",
+      "title": "Startansicht · Mobil",
+      "w": 390,
+      "x": 4560,
+      "y": 0
+    },
+    "App-Protokoll.dc.html": {
+      "expand": "fill",
+      "h": 1010,
+      "is_interactive": true,
+      "page": "app",
+      "title": "Protokoll",
+      "w": 1440,
+      "x": 0,
+      "y": 1790
+    },
+    "App-Start.dc.html": {
+      "expand": "fill",
+      "h": 1380,
+      "is_interactive": true,
+      "page": "app",
+      "title": "Startansicht",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "App-Verbinden.dc.html": {
+      "expand": "fill",
+      "h": 1210,
+      "is_interactive": true,
+      "page": "app",
+      "title": "Agent verbinden",
+      "w": 1440,
+      "x": 1520,
+      "y": 1790
+    },
+    "App-Zustaende.dc.html": {
+      "h": 960,
+      "is_interactive": true,
+      "page": "app",
+      "title": "Zustände",
+      "w": 1440,
+      "x": 3040,
+      "y": 1790
+    },
+    "Landing-Mobil.dc.html": {
+      "h": 5740,
+      "is_interactive": true,
+      "page": "launch",
+      "title": "Landing · Mobil",
+      "w": 390,
+      "x": 1520,
+      "y": 0
+    },
+    "Login-Gesperrt.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "launch",
+      "title": "Login · nicht freigeschaltet",
+      "w": 1280,
+      "x": 1990,
+      "y": 940
+    },
+    "Login.dc.html": {
+      "expand": "fill",
+      "h": 820,
+      "is_interactive": true,
+      "page": "launch",
+      "title": "Login",
+      "w": 1280,
+      "x": 1990,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 6650,
+      "is_interactive": true,
+      "page": "launch",
+      "title": "Landing · Desktop",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "System.dc.html": {
+      "h": 2980,
+      "page": "system",
+      "title": "Design-System",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Ziel-Action.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "is_interactive": true,
+      "page": "ziel",
+      "title": "Handlungsbedarf (Phase 3)",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Ziel-Koordination.dc.html": {
+      "expand": "fill",
+      "h": 1040,
+      "is_interactive": true,
+      "page": "ziel",
+      "title": "Koordination: Sperren, Entscheidungen, Kontext (Phase 2)",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-14T19:59:27.914Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "page": "launch",
+    "view": "canvas"
+  },
+  "notes": {
+    "t-app": {
+      "kind": "title1",
+      "maxW": 4950,
+      "page": "app",
+      "text": "Dashboard · Phase 1 (Issue #5)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "t-launch": {
+      "kind": "title1",
+      "maxW": 3270,
+      "page": "launch",
+      "text": "Launch-Website · Einstieg fürs Team",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "t-system": {
+      "kind": "title1",
+      "maxW": 1440,
+      "page": "system",
+      "text": "Design-System",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "t-ziel": {
+      "kind": "title1",
+      "maxW": 2960,
+      "page": "ziel",
+      "text": "Zielbild · Phase 2–3 · noch nicht gebaut",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Landing-Mobil.dc.html",
+    "Login.dc.html",
+    "Login-Gesperrt.dc.html",
+    "App-Start.dc.html",
+    "App-Issue.dc.html",
+    "App-Agent.dc.html",
+    "App-Mobil.dc.html",
+    "App-Protokoll.dc.html",
+    "App-Verbinden.dc.html",
+    "App-Zustaende.dc.html",
+    "Ziel-Action.dc.html",
+    "Ziel-Koordination.dc.html",
+    "System.dc.html"
+  ],
+  "pages": [
+    {
+      "id": "launch",
+      "name": "Launch-Website"
+    },
+    {
+      "id": "app",
+      "name": "Dashboard · Phase 1"
+    },
+    {
+      "id": "ziel",
+      "name": "Zielbild · Phase 2–3"
+    },
+    {
+      "id": "system",
+      "name": "Design-System"
+    }
+  ],
+  "title": "Design"
+}

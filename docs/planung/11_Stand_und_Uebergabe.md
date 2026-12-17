@@ -4,7 +4,7 @@ Gemeinsamer Stand, der sich selten ändert: Phase, Rollen, Entscheidungen, näch
 Nur auf `main` ändern, in kleinen eigenen Commits. Wer gerade was macht, steht im Dashboard; der Stand
 eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handover“).
 
-**Stand:** 12.12.2026
+**Stand:** 17.12.2026
 
 ## Wo wir stehen
 
@@ -28,11 +28,13 @@ Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 
 | Issue | Inhalt | Zuständig | Hinweis |
 | --- | --- | --- | --- |
-| #6 | Rechner mit dem Dashboard verbinden | Katrin | Zuerst, angeheftet |
+| #6 | Rechner mit dem Dashboard verbinden | Katrin | Zuerst, angeheftet. Eingerichtet unter Windows 11; offen: senden die Hooks dort Events? |
 | #2 | Agenten-Regeln ins Team-Repo | Katrin | |
 | #3 | Transkript-Fehlererkennung prüfen (D4) + Stop-Hook-Fehler nach `/compact` | Katrin | Bedingung vor dem Probelauf |
 | #4 | Connector als feste Version | Katrin | Zuerst ADR 0003 schreiben, Kevin entscheidet |
-| #5 | Dashboard-Design | Katrin | Live erst nach `amp-update` durch Kevin |
+| #5 | Dashboard-Design | Katrin | Mockup in Draft-PR #9, noch kein Code; wartet auf Kevins Entscheidungen. Live erst nach `amp-update` durch Kevin |
+| #7 | `install` zeigt das Token im Klartext | offen | Einrichtung (A4), vor dem Probelauf |
+| #8 | Connector unter Windows erkennt eigene Hooks nicht | offen | Vor dem Probelauf, falls jemand Windows nutzt |
 
 Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. **Phase 2 erst danach.**
 
@@ -43,6 +45,8 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - Zeitbudget für den Probelauf.
 - CI mit GitHub Actions und Branch Protection auf `main` (baut Kevin selbst).
 - Entscheidet Katrin bei ADRs mit? Bis dahin entscheidet Kevin.
+- #5 (PR #9): Gehören Einstiegsseite vor dem Login, Issue-Ansicht und Agent-Detail zu #5 oder in eigene Issues? Schriften selbst ausliefern oder Systemschriften?
+- Wer übernimmt #7 und #8?
 
 ## Bekannte Stolpersteine (geprüft, Claude Code 2.1.346)
 
@@ -51,8 +55,11 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - MCP-Werkzeuge werden verzögert geladen; der Agent sucht sie zuerst per ToolSearch.
 - `publish_summary` gibt es nur in Repos, die bei `install` eingetragen wurden (ADR 0002, D18).
 - Bun liegt in `~/.bun/bin`; falls `bun` fehlt: `export PATH="$HOME/.bun/bin:$PATH"`.
+- Windows: `status` meldet „hooks: not installed“, obwohl die Hooks eingetragen sind; `uninstall` entfernt sie nicht (#8). Connector bisher nur unter Linux voll geprüft.
+- `install` zeigt das eingegebene Token sichtbar an (#7): Token nie in einen Chat kopieren; bei Versehen im Dashboard mit demselben Namen neu erzeugen.
 
 ## Übergaben
 
 - 12.12.2026, Kevin → Katrin: Issues #2–#6 angelegt und zugewiesen; Katrin auf dem Relay als Person angelegt.
 - 12.12.2026, Kevin hört für heute auf. Katrin arbeitet #6 → #2 → #3 → #4 → #5 ab; danach testen beide das Tool gemeinsam (Vorstufe zum Probelauf).
+- 14.12.2026, Katrin (von Kevin am 17.12. nachgetragen): #6 unter Windows eingerichtet, dabei #7 und #8 gemeldet; Design-Mockup für #5 als Draft-PR #9. #2–#4 noch nicht begonnen.

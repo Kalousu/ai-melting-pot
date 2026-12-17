@@ -5,7 +5,7 @@ import { createApp, type WsData } from "../app.ts";
 import { loadConfig } from "../config.ts";
 import { openDb } from "../db.ts";
 import { appendEvents } from "../store.ts";
-import { attention, groupByIssue, logEntries, myIssues } from "../../web/lib.ts";
+import { attention, groupByIssue, logEntries, mergeEvents, myIssues } from "../../web/lib.ts";
 import { buildAssets } from "./assets.ts";
 import { dashboardRoutes, type Fetch } from "./routes.ts";
 
@@ -227,5 +227,18 @@ describe("view logic (A6)", () => {
   test("log hides single tool calls unless details are on", () => {
     expect(logEntries(evs, false).map((e) => e.type)).toEqual(["alert.threshold", "summary.published", "tool.failed"]);
     expect(logEntries(evs, true)).toHaveLength(6);
+  });
+
+  test("merge after reconnect: no duplicates, seq order, newest kept (#10)", () => {
+    const [a, b, c, d, e] = evs;
+    // live event arrived before the catch-up page that overlaps it
+    expect(mergeEvents([a!, b!, e!], [c!, d!, e!]).map((x) => x.seq)).toEqual([a!.seq, b!.seq, c!.seq, d!.seq, e!.seq]);
+    // plain live append, then the same event again
+    const once = mergeEvents([a!], [b!]);
+    expect(mergeEvents(once, [b!])).toEqual([a!, b!]);
+    // nothing new keeps the same array (no re-render)
+    expect(mergeEvents(once, [])).toBe(once);
+    // cap keeps the newest
+    expect(mergeEvents([a!, b!], [c!, d!], 3).map((x) => x.seq)).toEqual([b!.seq, c!.seq, d!.seq]);
   });
 });

@@ -19,8 +19,8 @@ eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handove
 
 | Person | GitHub | Rolle |
 | --- | --- | --- |
-| Kevin | Kalousu | Entscheidungen (ADRs), Server mit Root-Zugang, Personen anlegen, CI/CD |
-| Katrin | KSeeberg | Phase-1-Issues #2–#6 (seit 12.12.2026) |
+| Kevin | Kalousu | Entscheidungen (ADRs), Server mit Root-Zugang, Personen anlegen, CI/CD; Phase-1-Issues (seit 17.12.2026) |
+| Katrin | KSeeberg | Hat #6 und #5 begonnen (bis 14.12.2026); Issues seit 17.12. bei Kevin |
 
 Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 
@@ -28,13 +28,14 @@ Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 
 | Issue | Inhalt | Zuständig | Hinweis |
 | --- | --- | --- | --- |
-| #6 | Rechner mit dem Dashboard verbinden | Katrin | Zuerst, angeheftet. Eingerichtet unter Windows 11; offen: senden die Hooks dort Events? |
-| #2 | Agenten-Regeln ins Team-Repo | Katrin | |
-| #3 | Transkript-Fehlererkennung prüfen (D4) + Stop-Hook-Fehler nach `/compact` | Katrin | Bedingung vor dem Probelauf |
-| #4 | Connector als feste Version | Katrin | Zuerst ADR 0003 schreiben, Kevin entscheidet |
-| #5 | Dashboard-Design | Katrin | Mockup in Draft-PR #9, noch kein Code; wartet auf Kevins Entscheidungen. Live erst nach `amp-update` durch Kevin |
-| #7 | `install` zeigt das Token im Klartext | offen | Einrichtung (A4), vor dem Probelauf |
-| #8 | Connector unter Windows erkennt eigene Hooks nicht | offen | Vor dem Probelauf, falls jemand Windows nutzt |
+| #6 | Rechner mit dem Dashboard verbinden | Kevin | Zuerst, angeheftet. Eingerichtet unter Windows 11; offen: senden die Hooks dort Events? |
+| #2 | Agenten-Regeln ins Team-Repo | Kevin | |
+| #3 | Transkript-Fehlererkennung prüfen (D4) + Stop-Hook-Fehler nach `/compact` | Kevin | Bedingung vor dem Probelauf |
+| #4 | Connector als feste Version | Kevin | Zuerst ADR 0003 schreiben, Kevin entscheidet |
+| #5 | Dashboard-Design | Kevin | Mockup in Draft-PR #9, noch kein Code; wartet auf Kevins Entscheidungen. Live erst nach `amp-update` durch Kevin |
+| #7 | `install` zeigt das Token im Klartext | Kevin | Einrichtung (A4), vor dem Probelauf |
+| #8 | Connector unter Windows erkennt eigene Hooks nicht | Kevin | Vor dem Probelauf, falls jemand Windows nutzt |
+| #10–#15 | Dashboard-Fehler: Lücken nach Neuverbinden, lange Abwesenheit, Ladefehler, Issue zuordnen, Token ersetzen, Login gesperrt | Kevin | #10 und #11 vor dem Probelauf |
 
 Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. **Phase 2 erst danach.**
 
@@ -46,7 +47,6 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - CI mit GitHub Actions und Branch Protection auf `main` (baut Kevin selbst).
 - Entscheidet Katrin bei ADRs mit? Bis dahin entscheidet Kevin.
 - #5 (PR #9): Gehören Einstiegsseite vor dem Login, Issue-Ansicht und Agent-Detail zu #5 oder in eigene Issues? Schriften selbst ausliefern oder Systemschriften?
-- Wer übernimmt #7 und #8?
 
 ## Bekannte Stolpersteine (geprüft, Claude Code 2.1.346)
 
@@ -63,3 +63,4 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - 12.12.2026, Kevin → Katrin: Issues #2–#6 angelegt und zugewiesen; Katrin auf dem Relay als Person angelegt.
 - 12.12.2026, Kevin hört für heute auf. Katrin arbeitet #6 → #2 → #3 → #4 → #5 ab; danach testen beide das Tool gemeinsam (Vorstufe zum Probelauf).
 - 14.12.2026, Katrin (von Kevin am 17.12. nachgetragen): #6 unter Windows eingerichtet, dabei #7 und #8 gemeldet; Design-Mockup für #5 als Draft-PR #9. #2–#4 noch nicht begonnen.
+- 17.12.2026, Katrin → Kevin: Kevin übernimmt alle offenen Phase-1-Issues; Dashboard-Fehler als #10–#15 angelegt.

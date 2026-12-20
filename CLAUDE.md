@@ -92,6 +92,11 @@ Rules:
   doc finished, ADR written), so the team can revert to it. Never commit
   half-finished or broken states. Push only when the user asks or at handover.
 - Branch per issue: `<issue-number>-<short-title>`; PR with "Closes #<n>".
+- PRs are always merged with **squash merge**: one commit per PR on `main`.
+  The squash commit title is the PR title, its body keeps "Closes #<n>" and
+  the Co-Authored-By trailer. On the issue branch keep small checkpoint
+  commits (they stay visible in the PR); do not squash or force-push the
+  branch yourself before or during review. No merge commits, no rebase merges.
 - Stage files explicitly; never `git add -A` of unknown files.
 - Never commit sensitive or identifying data: secrets, tokens, keys, .env,
   email addresses, local usernames, home or tmp paths, machine names,

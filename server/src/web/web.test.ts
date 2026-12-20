@@ -5,8 +5,8 @@ import { createApp, type WsData } from "../app.ts";
 import { loadConfig } from "../config.ts";
 import { openDb } from "../db.ts";
 import { appendEvents } from "../store.ts";
-import { attention, feedStart, groupByIssue, identityAction, loadErrorText, loginNotice, logEntries, mergeEvents, myIssues, parseIssueInput } from "../../web/lib.ts";
-import { buildAssets } from "./assets.ts";
+import { attention, feedStart, groupByIssue, identityAction, loadErrorText, loginNotice, logEntries, mergeEvents, myIssues, parseIssueInput, projectLabel } from "../../web/lib.ts";
+import { FONT_FILES, buildAssets } from "./assets.ts";
 import { dashboardRoutes, type Fetch } from "./routes.ts";
 
 const ORIGIN = "http://localhost:8787";
@@ -199,9 +199,34 @@ describe("dashboard bundle", () => {
     expect(a.js).not.toContain("style:{");
     expect(a.html).toContain("/app.js");
   });
+
+  test("fonts are served by the relay itself, nothing is loaded from other hosts (#5)", async () => {
+    const a = await buildAssets();
+    for (const f of FONT_FILES) expect(a.fonts?.[f]?.byteLength).toBeGreaterThan(10_000);
+    expect(a.css).toContain("/fonts/hanken-grotesk.woff2");
+    expect(`${a.css}\n${a.html}`).not.toMatch(/https?:\/\//);
+    expect(a.css).not.toContain("@import");
+    const db = openDb(":memory:");
+    const app = createApp({ db });
+    app.use(dashboardRoutes(app, loadConfig({ AMP_DB_PATH: ":memory:" }), () => a));
+    const res = (await app.fetch(new Request("http://localhost/fonts/hanken-grotesk.woff2")))!;
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("font/woff2");
+    expect((await res.arrayBuffer()).byteLength).toBe(a.fonts!["hanken-grotesk.woff2"]!.byteLength);
+    const missing = await app.fetch(new Request("http://localhost/fonts/other.woff2"));
+    expect(missing?.status ?? 404).toBe(404);
+  });
 });
 
 // ---- view logic ----
+describe("sidebar project", () => {
+  test("shows the most frequent repo of recent events", () => {
+    const ev = (project: string) => ({ project }) as StoredEvent;
+    expect(projectLabel([])).toBeNull();
+    expect(projectLabel([ev("github.com/team/shop"), ev("github.com/team/shop"), ev("github.com/team/docs")])).toEqual({ name: "shop", path: "team/shop" });
+  });
+});
+
 let seq = 0;
 function ev(sid: string, type: ClientEvent["type"], payload: object, over: Partial<ClientEvent> = {}): ClientEvent {
   return { schema_version: SCHEMA_VERSION, id: crypto.randomUUID(), ts: "2026-12-12T10:00:00.000Z", session_id: sid, project: "github.com/t/r", issue: null, provider: "claude-code", type, payload, ...over } as ClientEvent;

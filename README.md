@@ -38,7 +38,7 @@ AMP_DB_PATH=./data/dev.sqlite AMP_DEV_LOGIN=1 bun server/src/main.ts
 
 ## Agent verbinden (jede Person, unter einer Minute)
 
-1. Dashboard öffnen → mit GitHub anmelden → unten „Agent verbinden“ → Token erzeugen.
+1. Dashboard öffnen → mit GitHub anmelden → in der Seitenleiste „Agent verbinden“ → Token erzeugen.
 2. Dieses Repo einmal klonen und `bun install` ausführen.
 3. Im **Team-Repo** ausführen und den Token einfügen (die Eingabe bleibt unsichtbar):
    ```bash

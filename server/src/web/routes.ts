@@ -22,7 +22,7 @@ import { assignIssueManually } from "../rules/issue-mapping.ts";
 import type { DashboardServerMessage } from "@amp/shared";
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
-export type StaticAssets = { html: string; js: string; css: string };
+export type StaticAssets = { html: string; js: string; css: string; fonts?: Record<string, Uint8Array<ArrayBuffer>> };
 
 const OAUTH_STATE_COOKIE = "amp_oauth_state";
 
@@ -60,6 +60,9 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
     }
     if (req.method === "GET" && p === "/app.js") return new Response(assets().js, { headers: { "content-type": "text/javascript; charset=utf-8" } });
     if (req.method === "GET" && p === "/app.css") return new Response(assets().css, { headers: { "content-type": "text/css; charset=utf-8" } });
+    const font = req.method === "GET" ? /^\/fonts\/([a-z-]+\.woff2)$/.exec(p) : null;
+    const fontData = font ? assets().fonts?.[font[1]!] : undefined;
+    if (fontData) return new Response(fontData, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=604800" } });
 
     // ---- login ----
     if (p === "/auth/github/login") {

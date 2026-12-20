@@ -203,3 +203,13 @@ export function relTime(iso: string, now = Date.now()): string {
   if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
   return `vor ${Math.round(s / 86400)} Tagen`;
 }
+
+/** Repo for the sidebar: the most frequent project among recent events (a relay serves one team repo in Phase 1). */
+export function projectLabel(events: StoredEvent[]): { name: string; path: string } | null {
+  const counts = new Map<string, number>();
+  for (const e of events.slice(-500)) if (e.project) counts.set(e.project, (counts.get(e.project) ?? 0) + 1);
+  const top = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!top) return null;
+  const parts = top.split("/");
+  return { name: parts.at(-1)!, path: parts.length > 2 ? parts.slice(1).join("/") : top };
+}

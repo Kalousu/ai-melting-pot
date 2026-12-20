@@ -10,7 +10,9 @@ export const INDEX_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Team-Dashboard</title>
+<meta name="color-scheme" content="dark">
+<title>AI Melting Pot – Team-Dashboard</title>
+<link rel="preload" href="/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -18,6 +20,9 @@ export const INDEX_HTML = `<!doctype html>
 <script type="module" src="/app.js"></script>
 </body>
 </html>`;
+
+/** Self-hosted fonts (#5, SIL OFL, licenses next to them): the dashboard loads nothing from other hosts. */
+export const FONT_FILES = ["hanken-grotesk.woff2", "jetbrains-mono.woff2"] as const;
 
 export async function buildAssets(): Promise<StaticAssets> {
   const result = await Bun.build({
@@ -27,5 +32,6 @@ export async function buildAssets(): Promise<StaticAssets> {
     define: { "process.env.NODE_ENV": '"production"' },
   });
   if (!result.success) throw new Error("dashboard build failed: " + result.logs.map((l) => l.message).join("; "));
-  return { html: INDEX_HTML, js: await result.outputs[0]!.text(), css: readFileSync(resolve(WEB_DIR, "app.css"), "utf8") };
+  const fonts = Object.fromEntries(FONT_FILES.map((f) => [f, new Uint8Array(readFileSync(resolve(WEB_DIR, "fonts", f)))]));
+  return { html: INDEX_HTML, js: await result.outputs[0]!.text(), css: readFileSync(resolve(WEB_DIR, "app.css"), "utf8"), fonts };
 }

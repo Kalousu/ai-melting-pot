@@ -144,6 +144,52 @@ export function mergeEvents(prev: StoredEvent[], incoming: StoredEvent[], max = 
   return merged.length > max ? merged.slice(-max) : merged;
 }
 
+/** At most this many events are loaded and kept in the browser (20 feed pages of 1000). */
+export const MAX_EVENTS = 20_000;
+
+/**
+ * Where to start reading the feed so that at most `max` events load, newest first in importance (#11).
+ * seq is never reused (retention deletes the oldest rows), so head - max bounds the count; gaps only make it smaller.
+ * `skipped`: events after `from` are left out because the absence was too long.
+ */
+export function feedStart(from: number, head: number, max = MAX_EVENTS): { after: number; skipped: boolean } {
+  const floor = Math.max(0, head - max);
+  return from >= floor ? { after: Math.max(0, from), skipped: false } : { after: floor, skipped: true };
+}
+
+export type IssueInput = { ok: true; issue: number | null } | { ok: false };
+
+/** "Issue zuordnen": empty removes the mapping, "42" or "#42" sets it, anything else is refused (#13). */
+export function parseIssueInput(input: string): IssueInput {
+  if (input.trim() === "") return { ok: true, issue: null }; // only a really empty field removes the mapping
+  const t = input.trim().replace(/^#\s*/, "");
+  if (!/^\d{1,9}$/.test(t) || Number(t) === 0) return { ok: false };
+  return { ok: true, issue: Number(t) };
+}
+
+/** Setup form: does this name create a new identity or replace the token of an existing one (#14)? */
+export function identityAction(login: string, suffix: string, existing: string[]): "create" | "replace" | "invalid" {
+  if (!/^[a-z0-9-]{1,20}$/.test(suffix)) return "invalid";
+  return existing.includes(`${login.toLowerCase()}-${suffix}`) ? "replace" : "create";
+}
+
+/** Text for a failed first load (#12). fetch() rejects with a TypeError when the relay cannot be reached. */
+export function loadErrorText(e: unknown): string {
+  if (e instanceof TypeError) return "Das Relay ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.";
+  const detail = e instanceof Error ? e.message : String(e);
+  return `Das Relay hat mit einem Fehler geantwortet (${detail}). Versuche es gleich noch einmal.`;
+}
+
+/** Notice on the login page after a refused or failed GitHub login (#15). */
+export function loginNotice(search: string): string | null {
+  const reason = new URLSearchParams(search).get("login");
+  if (reason === "not-enabled") {
+    return "Dein GitHub-Konto ist für dieses Dashboard noch nicht freigeschaltet. Bitte die Person, die das Relay betreibt, dich freizuschalten, und melde dich danach noch einmal an.";
+  }
+  if (reason === "failed") return "Die Anmeldung bei GitHub hat nicht geklappt. Bitte versuche es noch einmal.";
+  return null;
+}
+
 /** Log view: hides single tool calls unless details are requested (A6). */
 export function logEntries(events: StoredEvent[], details: boolean, max = 150): StoredEvent[] {
   const filtered = details ? events : events.filter((e) => e.type !== "tool.started" && e.type !== "tool.succeeded");

@@ -85,7 +85,7 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
         signal: AbortSignal.timeout(10_000),
       });
       const t = (await tok.json().catch(() => ({}))) as { access_token?: string };
-      if (!t.access_token) return error(401, "GitHub login failed");
+      if (!t.access_token) return loginRedirect("failed");
       const userRes = await f("https://api.github.com/user", {
         headers: { authorization: `Bearer ${t.access_token}`, accept: "application/vnd.github+json", "user-agent": "amp-relay" },
         signal: AbortSignal.timeout(10_000),
@@ -169,20 +169,27 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
     if (p === "/api/my/identities" && req.method === "POST") {
       sameOrigin(req);
       const person = me(req);
-      const b = z.strictObject({ suffix: z.string().regex(/^[a-z0-9-]{1,20}$/) }).safeParse(await readJson(req, 1024));
+      const b = z.strictObject({ suffix: z.string().regex(/^[a-z0-9-]{1,20}$/), replace: z.boolean().optional() }).safeParse(await readJson(req, 1024));
       if (!b.success) return error(400, "suffix: lowercase letters, digits, dashes");
       const name = `${person.github_login.toLowerCase()}-${b.data.suffix}`;
       const exists = db.query("SELECT person_id FROM identities WHERE name = ?").get(name) as { person_id: number } | null;
       if (exists && exists.person_id !== person.id) return error(409, "name taken");
+      // replacing cuts off a running connector, so it has to be asked for explicitly (#14)
+      if (exists && b.data.replace !== true) return error(409, "identity exists: send replace=true to replace its token");
       const token = exists ? rotateIdentityToken(db, name) : createIdentity(db, person.github_login, name).token;
       return json({ identity: name, token, relay: cfg.publicUrl });
     }
     return undefined;
   };
 
+  function loginRedirect(reason: "not-enabled" | "failed"): Response {
+    return new Response(null, { status: 302, headers: [["location", `/?login=${reason}`], ["set-cookie", cookie(OAUTH_STATE_COOKIE, "", 0)]] });
+  }
+
   function finishLogin(login: string | undefined): Response {
     const person = login ? getPersonByLogin(db, login) : null;
-    if (!person || !person.enabled) return error(403, "this GitHub account is not enabled for the dashboard");
+    // a page the person understands instead of a JSON error (#15); nothing about the account is put in the URL
+    if (!person || !person.enabled) return loginRedirect("not-enabled");
     const token = createWebSession(db, person.id, app.ctx.now());
     return new Response(null, {
       status: 302,

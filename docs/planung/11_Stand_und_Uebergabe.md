@@ -1,15 +1,17 @@
 # 11 – Stand und Übergabe
 
 Gemeinsamer Stand, der sich selten ändert: Phase, Rollen, Entscheidungen, nächste Issues, Stolpersteine.
-Nur auf `main` ändern, in kleinen eigenen Commits. Wer gerade was macht, steht im Dashboard; der Stand
+Nur über einen eigenen kleinen PR ändern, der sonst nichts ändert (Branch `19-stand-<jjjjmmtt>`, „Refs #19“). Wer gerade was macht, steht im Dashboard; der Stand
 eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handover“).
 
-**Stand:** 17.12.2026
+**Stand:** 20.12.2026
 
 ## Wo wir stehen
 
 - Phase 0 erledigt. Spike 2 erledigt (ADR 0001). Spike 1 offen, erst für Phase 3.
 - Phase 1, Schritte 1–7 gebaut; `bun test` grün, `bun run typecheck` sauber. Details der Umsetzung: ADR 0002 (D1–D18).
+- CI prüft jeden PR (Tests, Typecheck, Guard für Secrets und persönliche Daten, PR-Regeln). `main` ist per Ruleset geschützt:
+  nur über PR, beide Checks Pflicht, Branch aktuell, nur Squash-Merge, kein Force-Push (#17, #20).
 - Relay läuft unter https://dashboard.kalousu.de. Betrieb und Updates: nur Kevin (README „Server betreiben“).
 - Mit echtem Claude Code gegen das Live-Relay geprüft: Agent erscheint in unter 2 s, Zusammenfassung pro Lauf,
   3× derselbe Fehler löst eine Warnung aus, Outbox liefert nach Ausfall vollständig.
@@ -19,7 +21,7 @@ eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handove
 
 | Person | GitHub | Rolle |
 | --- | --- | --- |
-| Kevin | Kalousu | Entscheidungen (ADRs), Server mit Root-Zugang, Personen anlegen, CI/CD; Phase-1-Issues (seit 17.12.2026) |
+| Kevin | Kalousu | Entscheidungen (ADRs), Server mit Root-Zugang, Personen anlegen, Ruleset, Review von CI-Änderungen; Phase-1-Issues (seit 17.12.2026) |
 | Katrin | KSeeberg | Hat #6 und #5 begonnen (bis 14.12.2026); Issues seit 17.12. bei Kevin |
 
 Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
@@ -35,7 +37,8 @@ Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 | #5 | Dashboard-Design | Kevin | Mockup in Draft-PR #9, noch kein Code; wartet auf Kevins Entscheidungen. Live erst nach `amp-update` durch Kevin |
 | #7 | `install` zeigt das Token im Klartext | Kevin | Einrichtung (A4), vor dem Probelauf |
 | #8 | Connector unter Windows erkennt eigene Hooks nicht | Kevin | Vor dem Probelauf, falls jemand Windows nutzt |
-| #10–#15 | Dashboard-Fehler: Lücken nach Neuverbinden, lange Abwesenheit, Ladefehler, Issue zuordnen, Token ersetzen, Login gesperrt | Kevin | #10 und #11 vor dem Probelauf |
+| #10 | Dashboard lädt nach Neuverbinden nicht nach | Kevin | PR #16, Checks grün; Test von Hand im Browser offen |
+| #11–#15 | Dashboard-Fehler: lange Abwesenheit, Ladefehler, Issue zuordnen, Token ersetzen, Login gesperrt | Kevin | #11 vor dem Probelauf |
 
 Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. **Phase 2 erst danach.**
 
@@ -44,7 +47,6 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - Zustimmung aller 8 zur Messung; Katrins Zustimmung zu E7.
 - Endgültiges Team-Repo festlegen.
 - Zeitbudget für den Probelauf.
-- CI mit GitHub Actions und Branch Protection auf `main` (baut Kevin selbst).
 - Entscheidet Katrin bei ADRs mit? Bis dahin entscheidet Kevin.
 - #5 (PR #9): Gehören Einstiegsseite vor dem Login, Issue-Ansicht und Agent-Detail zu #5 oder in eigene Issues? Schriften selbst ausliefern oder Systemschriften?
 
@@ -54,6 +56,8 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - Nach `/compact` verlangt der Stop-Hook `publish_summary` auch in Sitzungen ohne geladenen MCP-Server (#3).
 - MCP-Werkzeuge werden verzögert geladen; der Agent sucht sie zuerst per ToolSearch.
 - `publish_summary` gibt es nur in Repos, die bei `install` eingetragen wurden (ADR 0002, D18).
+- `main` nimmt keine direkten Pushes an. Nach jedem Merge brauchen offene PRs „Update branch“ (bzw. `main` hineinmergen), sonst sperrt das Ruleset.
+- Guard vor jedem Commit einmal pro Klon einschalten: `git config core.hooksPath .githooks`.
 - Bun liegt in `~/.bun/bin`; falls `bun` fehlt: `export PATH="$HOME/.bun/bin:$PATH"`.
 - Windows: `status` meldet „hooks: not installed“, obwohl die Hooks eingetragen sind; `uninstall` entfernt sie nicht (#8). Connector bisher nur unter Linux voll geprüft.
 - `install` zeigt das eingegebene Token sichtbar an (#7): Token nie in einen Chat kopieren; bei Versehen im Dashboard mit demselben Namen neu erzeugen.

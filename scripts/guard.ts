@@ -1,6 +1,9 @@
 // Hard gates for repo rules from CLAUDE.md and 10_Arbeitsregeln_fuer_Claude.md (#17).
 //   bun scripts/guard.ts            check all tracked files and package.json files
 //   bun scripts/guard.ts --staged   check the staged version of staged files and the commit author (pre-commit)
+//   bun scripts/guard.ts --commits <base>..<head>
+//                                   check every commit of a PR: files it adds or changes and its author (CI).
+//                                   A secret added in one commit and deleted in the next stays in the PR history.
 // Exit code 1 when a rule is broken. No allowlist comments on purpose: fix the content or the rule.
 import { readFileSync } from "node:fs";
 
@@ -144,11 +147,34 @@ function authorEmail(): string {
   return /<([^>]*)>/.exec(git(["var", "GIT_AUTHOR_IDENT"]))?.[1] ?? "";
 }
 
+/** Every commit in `range` (e.g. base..head): its author and the files it adds or changes, as of that commit. */
+export function commitFindings(range: string): Finding[] {
+  const out: Finding[] = [];
+  for (const sha of git(["rev-list", "--no-merges", range]).split("\n").filter(Boolean)) {
+    const short = sha.slice(0, 8);
+    const tag = (f: Finding): Finding => ({ ...f, file: `${short} ${f.file}` });
+    out.push(...checkAuthorEmail(git(["show", "-s", "--format=%ae", sha]).trim()).map(tag));
+    const paths = nul(git(["diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--diff-filter=ACMR", "--root", sha]));
+    out.push(...checkAll(paths.map((path) => ({ path, content: git(["show", `${sha}:${path}`]) }))).map(tag));
+  }
+  return out;
+}
+
 if (import.meta.main) {
   const staged = process.argv.includes("--staged");
-  const findings = staged ? [...checkAll(stagedFiles()), ...checkAuthorEmail(authorEmail())] : checkAll(trackedFiles());
+  const rangeAt = process.argv.indexOf("--commits");
+  const range = rangeAt > 0 ? process.argv[rangeAt + 1] : undefined;
+  if (rangeAt > 0 && !range?.includes("..")) {
+    console.error("guard: --commits needs a range like <base>..<head>");
+    process.exit(2);
+  }
+  const findings = range
+    ? commitFindings(range)
+    : staged
+      ? [...checkAll(stagedFiles()), ...checkAuthorEmail(authorEmail())]
+      : checkAll(trackedFiles());
   if (findings.length === 0) {
-    console.log(`guard: ok (${staged ? "staged files" : "tracked files"})`);
+    console.log(`guard: ok (${range ? `commits ${range}` : staged ? "staged files" : "tracked files"})`);
     process.exit(0);
   }
   console.error(`guard: ${findings.length} problem(s) – commit blocked. Rules: CLAUDE.md "Git and commits", "Tech stack", "Security".`);

@@ -28,6 +28,29 @@
 | D17 | Stop-Hook in Sitzungen, die vor `amp install` gestartet wurden | Zusammenfassung nur verlangen, wenn die Sitzung ein `SessionStart` mit installierten Hooks hatte (`started_with_connector`). Hooks übernimmt Claude Code sofort, den MCP-Server `amp` aber erst in neuen Sitzungen | Sonst verlangt der Hook ein Werkzeug, das der Agent nicht hat (beim ersten Deployment beobachtet). Nachgetragen 12.12.2026 | Immer verlangen |
 | D18 | Wo ist `publish_summary` sichtbar und erlaubt? | Der MCP-Server bietet das Werkzeug nur an, wenn die Sitzung in einem eingetragenen Team-Repo läuft (Claude Code startet MCP-Server im Sitzungsordner und setzt `CLAUDE_PROJECT_DIR`, mit 2.1.346 geprüft) und der Connector nicht getrennt ist. `install` trägt `mcp__amp__publish_summary` in `permissions.allow` der Benutzer-Einstellungen ein; `uninstall` entfernt es | Keine Rückfrage pro Zusammenfassung im Team-Repo, in privaten Projekten kein fremdes Werkzeug. Die Erlaubnis greift nur dort, wo es das Werkzeug gibt. Von Kevin am 12.12.2026 gewählt (Option A) | Erlaubnis pro Repo in `.claude/settings.local.json`; MCP-Server per `.mcp.json` im Repo (widerspricht E3) |
 
+## Nachtrag D4 und D17: Prüfung vor dem Probelauf (20.12.2026, Claude Code 2.1.351, #3)
+
+Geprüft mit echtem Claude Code 2.1.351 (Modell Haiku, eigenes Abo), Connector und lokalem Relay, in einem Test-Repo ohne echte Daten. Gezählt wurde, wie oft `tool.failed` ankommt.
+
+| Fall | Ergebnis vorher | Nach dem Fix |
+| --- | --- | --- |
+| Fehlgeschlagenes `Edit` (kein Hook) | 1× über das Transkript | unverändert |
+| Abgelehnte Berechtigung (`Bash` außerhalb des Arbeitsordners) | 1× über das Transkript | unverändert |
+| `Bash` mit Exit-Code 1 (Hook **und** Transkript sehen ihn) | 1× über den Hook, keine Doppelmeldung | unverändert |
+| Abbruch mit Esc während eines Befehls | 0× (Transkript: „doesn't want to proceed“, wird ignoriert; kein Hook) | unverändert |
+| `--resume` | Gleiche `session_id`, `source: resume`; alte Fehler nicht erneut, neuer Fehler 1× | unverändert |
+| Subagent | `Bash`-Fehler 1× über den Hook; fehlgeschlagenes `Edit` **fehlte** | 1× über `SubagentStop` |
+| Großes Transkript (10,5 MB) | Vollständig gelesen in 3 Abschnitten, 41 ms; üblicher Hook-Aufruf ca. 1 ms | unverändert |
+| `/compact` in einer Sitzung, die vor `install` begann (D17) | Stop-Hook **verlangte** `publish_summary`, der Agent suchte das Werkzeug vergeblich | keine Forderung |
+
+Geprüfte Fakten zum Format (2.1.351): Fehler stehen weiter als `tool_result` mit `is_error` in `user`-Einträgen. Hooks für Werkzeuge eines Subagenten tragen die `session_id` der Hauptsitzung und `agent_id`, ihr `transcript_path` zeigt aber auf das Haupt-Transkript. Das Transkript des Subagenten liegt getrennt; `SubagentStop` nennt es in `agent_transcript_path`.
+
+Änderungen:
+- **Subagenten:** Neuer Hook `SubagentStop`. Er liest das Transkript des Subagenten einmal ganz (höchstens 32 MB) und meldet Fehler mit `agent_id`. Doppelte Meldungen verhindert weiter die `tool_use_id`. Bestehende Installationen brauchen ein erneutes `amp install`; `amp status` zeigt bis dahin „incomplete“.
+- **D17:** `SessionStart` mit `source: compact` ändert `started_with_connector` nicht mehr. Nach `/compact` läuft derselbe Prozess weiter, der MCP-Server ist also genau dann geladen, wenn er es vorher war. `startup`, `resume`, `clear` und `fork` setzen den Wert weiter. Bei `--resume` startet ein neuer Prozess, der den MCP-Server lädt.
+  - Annahme, nicht geprüft: `/clear` und `/resume` innerhalb einer Sitzung, die vor `install` gestartet wurde, verlangen weiterhin einmal eine Zusammenfassung.
+  - Die Begründung des Stop-Hooks nennt jetzt den genauen Werkzeugnamen und sagt: „gibt es das Werkzeug nicht, einfach aufhören“. Dieser Fall kostet so höchstens einen kurzen Zusatzschritt.
+
 ## Nicht umgesetzt (bewusst)
 
 - **PR-Beschreibung mit Zusammenfassung** (04, Ablauf C): Der GitHub-Token des Servers darf nur lesen (E15). Lösung ohne Schreibrechte: Die Regel in der `CLAUDE.md` des Team-Repos (`docs/team-repo-claude-md.md`) lässt den Agenten die Zusammenfassung selbst in die PR-Beschreibung schreiben.

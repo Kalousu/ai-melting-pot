@@ -7,12 +7,13 @@ import { createApp } from "../../server/src/app.ts";
 import { openDb } from "../../server/src/db.ts";
 import { saveConfig, saveToken } from "./config.ts";
 import { runHook } from "./hook.ts";
-import { SUMMARY_PERMISSION, hookCommand, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
+import { HOOK_EVENTS, SUMMARY_PERMISSION, hookCommand, hooksStatus, isOurs, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
 import { summaryToolOffered } from "./mcp.ts";
 import { SUMMARY_REASON, mapHook, safePath, scrubPaths } from "./map.ts";
 import { backgroundFlush, backgroundFlushRunning, enqueue, flush, pending, spawnBackgroundFlush } from "./outbox.ts";
 import { emptyState, type SessionState } from "./state.ts";
-import { scanTranscript } from "./transcript.ts";
+import { applySecretKeys } from "./secret.ts";
+import { scanSubagentTranscript, scanTranscript } from "./transcript.ts";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `amp-${p}-`));
 process.env.AMP_SKIP_CLAUDE_CLI = "1";
@@ -135,6 +136,15 @@ describe("Stop hook requires a summary (E14, V6)", () => {
     const started = mapHook({ hook_event_name: "SessionStart", session_id: "s", source: "resume" }, st({ started_with_connector: false }), ctx);
     expect(started.state.started_with_connector).toBe(true);
   });
+  test("compact keeps the session as it was: no summary demand in sessions started before install (#3)", () => {
+    const compacted = mapHook({ hook_event_name: "SessionStart", session_id: "s", source: "compact" }, st({ started_with_connector: false }), ctx);
+    expect(compacted.state.started_with_connector).toBe(false);
+    expect(compacted.events[0]!.payload).toMatchObject({ source: "compact" });
+    expect(stop({ ...compacted.state, work_since_prompt: 1 }).output).toBeUndefined();
+    // a session that had the tool keeps the demand after compact
+    const withTool = mapHook({ hook_event_name: "SessionStart", session_id: "s", source: "compact" }, st(), ctx);
+    expect(stop({ ...withTool.state, work_since_prompt: 1 }).output).toEqual({ decision: "block", reason: SUMMARY_REASON });
+  });
   test("a new prompt resets the summary flag", () => {
     const r = mapHook({ hook_event_name: "UserPromptSubmit", session_id: "s", prompt: "next" }, st({ work_since_prompt: 3, summary_since_prompt: true }), ctx);
     expect(r.state.summary_since_prompt).toBe(false);
@@ -171,6 +181,40 @@ describe("transcript scan (V3)", () => {
     const failed = r.events.filter((e) => e.type === "tool.failed");
     expect(failed).toHaveLength(1);
     expect((failed[0]!.payload as { detected_by: string }).detected_by).toBe("transcript");
+  });
+});
+
+describe("subagents (#3)", () => {
+  const line = (o: object) => JSON.stringify(o) + "\n";
+  const failingTool = (id: string, name: string, error: string) =>
+    line({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input: {} }] } }) +
+    line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: error }] } });
+
+  test("SubagentStop reports hookless failures from the subagent's transcript once, with agent_id", () => {
+    const f = join(tmp("sub"), "agent-a1.jsonl");
+    writeFileSync(f, failingTool("b1", "Bash", "Exit code 1") + failingTool("e1", "Edit", "<tool_use_error>String to replace not found in file.</tool_use_error>"));
+    const failures = scanSubagentTranscript(f);
+    expect(failures.map((x) => x.tool)).toEqual(["Bash", "Edit"]);
+    // the Bash failure already came through PostToolUseFailure (same session_id) → only the Edit is new
+    const r = mapHook({ hook_event_name: "SubagentStop", session_id: "s", agent_id: "a1" }, st({ failed_ids: ["b1"] }), ctx, failures);
+    expect(r.events.map((e) => [e.type, (e.payload as { tool: string }).tool, (e.payload as { agent_id?: string }).agent_id])).toEqual([["tool.failed", "Edit", "a1"]]);
+    expect(r.output).toBeUndefined();
+    expect(scanSubagentTranscript(join(tmp("sub"), "missing.jsonl"))).toEqual([]);
+  });
+
+  test("hook end-to-end: SubagentStop reads agent_transcript_path", async () => {
+    const cwd = tmp("subrepo");
+    Bun.spawnSync(["git", "-C", cwd, "init", "-q", "-b", "main"]);
+    Bun.spawnSync(["git", "-C", cwd, "remote", "add", "origin", "git@github.com:team/repo.git"]);
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
+    saveToken(token);
+    const sub = join(tmp("sub"), "agent-a2.jsonl");
+    writeFileSync(sub, failingTool("e9", "Edit", "String to replace not found in file."));
+    const sid = crypto.randomUUID();
+    await runHook(JSON.stringify({ session_id: sid, cwd, hook_event_name: "SessionStart", source: "startup" }), { flushBudgetMs: 2000 });
+    await runHook(JSON.stringify({ session_id: sid, cwd, hook_event_name: "SubagentStop", agent_id: "a2", agent_transcript_path: sub, stop_hook_active: false }), { flushBudgetMs: 2000 });
+    const rows = db.query("SELECT type FROM events WHERE session_id = ? ORDER BY seq").all(sid) as { type: string }[];
+    expect(rows.map((r) => r.type)).toEqual(["session.started", "tool.failed"]);
   });
 });
 
@@ -392,6 +436,38 @@ describe("install into user settings (E3)", () => {
     await expect(install({ relayUrl, token, project })).rejects.toThrow();
     expect(readFileSync(settings, "utf8")).toBe("{ not json");
     delete process.env.AMP_CLAUDE_SETTINGS;
+  });
+
+  test("recognizes its own hooks with Windows paths (#8)", async () => {
+    expect(isOurs("'C:\\Users\\<user>\\my files\\.bun\\bin\\bun.exe' 'C:\\Users\\<user>\\my files\\amp\\agent\\src\\cli.ts' hook")).toBe(true);
+    expect(isOurs("C:\\Users\\<user>\\.bun\\bin\\bun.exe C:\\Users\\<user>\\amp\\agent\\src\\cli.ts hook")).toBe(true);
+    expect(isOurs("/usr/bin/bun /opt/amp/agent/src/cli.ts hook")).toBe(true);
+    expect(isOurs("C:\\tools\\other\\cli.ts hook")).toBe(false);
+    expect(isOurs("bun /opt/amp/agent/src/cli.ts mcp")).toBe(false);
+    // a Windows install is found, removed, and not doubled by a second install
+    const win = "'C:\\Users\\<user>\\.bun\\bin\\bun.exe' 'C:\\Users\\<user>\\amp\\agent\\src\\cli.ts' hook";
+    const s = { hooks: Object.fromEntries(HOOK_EVENTS.map((ev) => [ev, [{ hooks: [{ type: "command", command: win, timeout: 10 }] }]])) };
+    expect(withoutOurHooks(s)).toEqual({});
+    expect(withOurHooks(s).hooks!.Stop).toHaveLength(1);
+    process.env.AMP_CLAUDE_SETTINGS = join(tmp("winset"), "settings.json");
+    writeFileSync(process.env.AMP_CLAUDE_SETTINGS, JSON.stringify(s));
+    expect(hooksStatus()).toBe("installed");
+    const { SubagentStop: _new, ...old } = s.hooks;
+    writeFileSync(process.env.AMP_CLAUDE_SETTINGS, JSON.stringify({ hooks: old }));
+    expect(hooksStatus()).toBe("incomplete"); // install from before SubagentStop
+    writeFileSync(process.env.AMP_CLAUDE_SETTINGS, "{}");
+    expect(hooksStatus()).toBe("missing");
+    delete process.env.AMP_CLAUDE_SETTINGS;
+  });
+
+  test("hidden token input: typed and pasted keys, backspace, abort (#7)", () => {
+    let r = applySecretKeys("", "amp_abc");
+    expect(r).toEqual({ value: "amp_abc", done: false, aborted: false });
+    r = applySecretKeys(r.value, "dX\x7f\x1b[Def");
+    expect(r).toEqual({ value: "amp_abcdef", done: false, aborted: false });
+    expect(applySecretKeys(r.value, "\x1b[200~gh\x1b[201~\r")).toEqual({ value: "amp_abcdefgh", done: true, aborted: false });
+    expect(applySecretKeys("amp_x", "\x15amp_y\n")).toEqual({ value: "amp_y", done: true, aborted: false });
+    expect(applySecretKeys("amp_x", "\x03").aborted).toBe(true);
   });
 
   test("helpers keep foreign hooks", () => {

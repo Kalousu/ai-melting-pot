@@ -24,8 +24,9 @@ const WORK_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"
 const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 export const SUMMARY_REASON =
-  "Before stopping: call the MCP tool publish_summary once with done, open and next_step " +
-  "(short, plain language, no secrets or file contents). It is shown on the team dashboard. Then stop.";
+  "Before stopping: call the MCP tool publish_summary (mcp__amp__publish_summary, load it with ToolSearch if needed) " +
+  "once with done, open and next_step (short, plain language, no secrets or file contents). It is shown on the team dashboard. " +
+  "If this session has no such tool, just stop. Then stop.";
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
@@ -103,6 +104,7 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
     push("tool.failed", {
       tool: sanitizeText(f.tool, LIMITS.shortText),
       tool_use_id: sanitizeText(f.tool_use_id, LIMITS.shortText),
+      ...(ev === "SubagentStop" && agentId ? { agent_id: agentId } : {}),
       error: sanitizeText(err, LIMITS.error),
       error_signature: errorSignature(f.tool, err),
       detected_by: "transcript",
@@ -111,8 +113,10 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
 
   switch (ev) {
     case "SessionStart": {
-      state.started_with_connector = true;
       const source = str(input.source);
+      // A new process (startup, --resume) loads the amp MCP server if hooks were installed before it started.
+      // compact continues the same process: publish_summary exists exactly when it did before (#3).
+      if (source !== "compact") state.started_with_connector = true;
       push("session.started", {
         source: (["startup", "resume", "clear", "compact", "fork"].includes(source ?? "") ? source : "startup") as Payload<"session.started">["source"],
         ...(state.branch ? { branch: sanitizeText(state.branch, LIMITS.shortText) } : {}),
@@ -173,6 +177,8 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
       if (block) return { events, state, output: { decision: "block", reason: SUMMARY_REASON } };
       break;
     }
+    case "SubagentStop":
+      break; // only the subagent's transcript failures above (#3)
     case "SessionEnd":
       push("session.ended", { reason: sanitizeText(str(input.reason) ?? "other", LIMITS.shortText) });
       break;

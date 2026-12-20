@@ -33,7 +33,7 @@ Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 | Issue | Inhalt | Zuständig | Hinweis |
 | --- | --- | --- | --- |
 | #6 | Rechner mit dem Dashboard verbinden | Kevin | Zuerst, angeheftet. Eingerichtet unter Windows 11; offen: senden die Hooks dort Events? Vorher `git pull` und `install` neu (#8) |
-| #2 | Agenten-Regeln ins Team-Repo | Kevin | PR #27 bereit; Branch-Regel griff im Test nur 1 von 2 Mal, Kevin entscheidet |
+| #2 | Agenten-Regeln ins Team-Repo | Kevin | PR #27 bereit; Branch-Regel nach Test (1 von 2) geschärft, im Probelauf beobachten (Branch pro Sitzung im Dashboard) |
 | #4 | Connector als feste Version | Kevin | ADR 0003 als Vorschlag in PR #27; gebaut wird nach Kevins Entscheidung |
 | #5 | Dashboard-Design | Kevin | Design aus PR #9 ist live; offen sind Kevins Entscheidungen (unten) |
 
@@ -47,7 +47,6 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - Entscheidet Katrin bei ADRs mit? Bis dahin entscheidet Kevin.
 - #5: Gehören Einstiegsseite vor dem Login, Issue-Ansicht und Agent-Detail zu #5 oder in eigene Issues? Schriften selbst ausliefern oder Systemschriften?
 - ADR 0003 (#4): Variante, Tag-Schema, Connector-Version im Dashboard.
-- #2: Branch-Regel für Agenten schärfen, eigenes Issue oder im Probelauf beobachten?
 
 ## Bekannte Stolpersteine (geprüft mit Claude Code 2.1.346 bzw. 2.1.351)
 

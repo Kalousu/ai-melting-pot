@@ -96,6 +96,12 @@ Rules:
   doc finished, ADR written), so the team can revert to it. Never commit
   half-finished or broken states. Push only when the user asks or at handover.
 - Branch per issue: `<issue-number>-<short-title>`; PR with "Closes #<n>".
+- Keep the repo tidy (Kevin's preference): bundle small related fixes of one
+  area (e.g. dashboard, connector, docs) into one PR instead of one PR each.
+  Such a PR closes several issues, one "Closes #<n>" line per issue; its
+  branch uses the first issue's number. Open a new issue only for work that
+  is not done right away or needs a decision, not for every small fix found
+  along the way. Keep few, meaningful checkpoint commits on the branch.
 - `main` is protected by a ruleset: no direct pushes, every change through a
   PR with green checks ("Tests, Typecheck, Guard", "PR rules"); never ask
   for a bypass. Branches need not be up to date with `main`: merge `main`

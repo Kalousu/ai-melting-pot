@@ -97,9 +97,11 @@ Rules:
   half-finished or broken states. Push only when the user asks or at handover.
 - Branch per issue: `<issue-number>-<short-title>`; PR with "Closes #<n>".
 - `main` is protected by a ruleset: no direct pushes, every change through a
-  PR with green checks ("Tests, Typecheck, Guard", "PR rules"), branch up to
-  date with `main`. To update a branch, merge `main` into it (force pushes
-  are blocked); never ask for a bypass.
+  PR with green checks ("Tests, Typecheck, Guard", "PR rules"); never ask
+  for a bypass. Branches need not be up to date with `main`: merge `main`
+  into a branch only on conflicts or when the work needs newer `main`
+  (force pushes are blocked). CI also runs after every merge to `main`; if
+  it fails there, fix it first with a small PR before merging anything else.
 - PRs are always merged with **squash merge**: one commit per PR on `main`.
   The squash commit title is the PR title, its body keeps "Closes #<n>" and
   the Co-Authored-By trailer. On the issue branch keep small checkpoint

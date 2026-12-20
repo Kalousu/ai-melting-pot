@@ -4,7 +4,8 @@
   "type": "module",
   "workspaces": ["shared", "server", "agent"],
   "scripts": {
-    "test": "bun test shared server agent",
+    "test": "bun test shared server agent scripts",
+    "guard": "bun scripts/guard.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

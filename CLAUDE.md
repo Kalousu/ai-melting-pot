@@ -40,10 +40,12 @@ rejected ideas unless Kevin asks.
 - Kevin (GitHub Kalousu) decides: E1–E16 changes, ADRs, phase start.
 - Kevin alone operates the relay server (root, secrets, `amp-update`,
   `admin.ts`). Others never need server access; do not ask them for it.
-- Kevin builds CI/CD (GitHub Actions) himself to learn it: never create or
-  edit `.github/workflows/`. Explain, give hints or review only when asked.
-  CD to the relay is rejected (GitHub would need shell access to it).
-- Katrin (GitHub KSeeberg) works on the Phase 1 issues assigned to her.
+- CI runs in GitHub Actions (`.github/workflows/`) and enforces the hard
+  gates. Changes to `.github/` only in a PR that Kevin reviews; never weaken
+  a check to get a PR through. CD to the relay is rejected (GitHub would
+  need shell access to it).
+- Katrin (GitHub KSeeberg) works on the issues assigned to her (none since
+  17.12.2026, Kevin took them over).
 
 ## Handover (every session)
 Team members hand work to each other at any time; the next one starts a
@@ -54,8 +56,10 @@ fresh Claude with only this repo. Three places, each with one job:
   Open a draft PR early; keep done / open / next step in its description.
 - **Slow-changing shared state:** docs/planung/11_Stand_und_Uebergabe.md
   (phase, roles, decisions, next issues, verified pitfalls). Change it only
-  on `main` in small separate commits (`git pull` first), never on an issue
-  branch. Keep it short; replace outdated lines, git has the history.
+  in its own small PR that changes nothing else: branch
+  `19-stand-<yyyymmdd>` from current `main`, "Refs #19" (pinned issue),
+  squash merge. Never inside an issue branch (CI refuses it). Keep it short;
+  replace outdated lines, git has the history.
 
 Rules:
 - After each finished task, update the draft PR description; update 11
@@ -65,8 +69,8 @@ Rules:
 - When the user signals they stop or hand over ("ich höre auf",
   "Feierabend", "Übergabe", "morgen weiter"): check that work is committed
   and pushed, the draft PR description is current and 11 is current; add
-  one line under "Übergaben" in 11 on `main`. Remind the user if something
-  is missing.
+  one line under "Übergaben" in 11 via a stand PR (see above). Remind the
+  user if something is missing.
 - At the start of a session: `git pull` on `main`, read 11, then the
   user's issues and draft PRs (`gh issue list --assignee @me`,
   `gh pr list --author @me --draft`).
@@ -92,6 +96,15 @@ Rules:
   doc finished, ADR written), so the team can revert to it. Never commit
   half-finished or broken states. Push only when the user asks or at handover.
 - Branch per issue: `<issue-number>-<short-title>`; PR with "Closes #<n>".
+- `main` is protected by a ruleset: no direct pushes, every change through a
+  PR with green checks ("Tests, Typecheck, Guard", "PR rules"), branch up to
+  date with `main`. To update a branch, merge `main` into it (force pushes
+  are blocked); never ask for a bypass.
+- PRs are always merged with **squash merge**: one commit per PR on `main`.
+  The squash commit title is the PR title, its body keeps "Closes #<n>" and
+  the Co-Authored-By trailer. On the issue branch keep small checkpoint
+  commits (they stay visible in the PR); do not squash or force-push the
+  branch yourself before or during review. No merge commits, no rebase merges.
 - Stage files explicitly; never `git add -A` of unknown files.
 - Never commit sensitive or identifying data: secrets, tokens, keys, .env,
   email addresses, local usernames, home or tmp paths, machine names,

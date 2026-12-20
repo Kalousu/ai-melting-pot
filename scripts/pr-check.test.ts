@@ -30,8 +30,10 @@ describe("PR rules (#17)", () => {
     expect(rules("42-login", "Closes #42")).toEqual(["handover", "handover", "handover"]);
   });
 
-  test("the status doc never changes in a PR branch", () => {
-    expect(rules("42-login", body("Closes #42"), ["docs/planung/11_Stand_und_Uebergabe.md"])).toEqual(["status-doc"]);
+  test("the status doc changes only in its own PR", () => {
+    const doc = "docs/planung/11_Stand_und_Uebergabe.md";
+    expect(rules("19-stand-20261220", body("Refs #19"), [doc])).toEqual([]);
+    expect(rules("42-login", body("Closes #42"), ["server/web/main.tsx", doc])).toEqual(["status-doc"]);
     expect(rules("42-login", body("Closes #42"), ["docs/planung/04_Architektur.md"])).toEqual([]);
   });
 });

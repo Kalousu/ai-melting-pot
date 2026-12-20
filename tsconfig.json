@@ -12,6 +12,6 @@
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["shared", "server", "agent"],
+  "include": ["shared", "server", "agent", "scripts"],
   "exclude": ["**/node_modules", "spikes"]
 }

@@ -1,4 +1,4 @@
-// PR rules from CLAUDE.md ("Git and commits", "Handover") as a CI check (#17).
+// PR rules from CLAUDE.md ("Git and commits", "Handover") as a CI check (#17, #20).
 //   bun scripts/pr-check.ts   in GitHub Actions (reads the pull_request event from GITHUB_EVENT_PATH)
 // The PR body is untrusted input: it is only read from the event file here, never put into a shell command.
 import { readFileSync } from "node:fs";
@@ -24,8 +24,9 @@ export function checkPullRequest({ branch, body, files }: PullRequestInput): PrF
   for (const s of SECTIONS) {
     if (!new RegExp(`\\b${s}\\b`, "i").test(body)) out.push({ rule: "handover", detail: `PR description needs a "${s}" section (CLAUDE.md, Handover)` });
   }
-  if (files.includes(STATUS_DOC)) {
-    out.push({ rule: "status-doc", detail: `${STATUS_DOC} changes only on main in its own small commit, never in a PR branch` });
+  // The status doc changes only in its own small PR (branch 19-stand-<date>), never mixed into issue work.
+  if (files.includes(STATUS_DOC) && files.length > 1) {
+    out.push({ rule: "status-doc", detail: `${STATUS_DOC} changes only in its own PR that changes nothing else (CLAUDE.md, Handover)` });
   }
   return out;
 }

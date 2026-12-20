@@ -41,8 +41,9 @@ jobs:
         run: bun run typecheck
 
       # Includes the repo guard over all tracked files (scripts/guard.test.ts).
+      # `bun run test` = the project's test dirs; spikes/ has its own packages.
       - name: Tests
-        run: bun test
+        run: bun run test
 
       # Same rules over every commit of the PR, so a secret added and deleted
       # again inside the PR is caught, and every author uses the noreply address.

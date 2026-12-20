@@ -97,10 +97,14 @@ Rules:
   email addresses, local usernames, home or tmp paths, machine names,
   session ids, transcript excerpts, logs, SQLite files, prompt texts, real
   test output with personal context. Use placeholders (`<user>`, `~/...`).
-- Before every commit scan the staged diff, e.g.
-  `git diff --cached | grep -nE "/home/|@gmail|token|secret|password|api[_-]?key"`
-  and check each hit. If something sensitive was already committed, tell
-  Kevin before rewriting history.
+- The repo guard (`scripts/guard.ts`) is a hard gate: `bun test` runs it on
+  all tracked files, the pre-commit hook on staged files and the author email.
+  Turn the hook on once per clone: `git config core.hooksPath .githooks`.
+  When it blocks, fix the content (or propose a rule change to Kevin); never
+  use `git commit --no-verify` and never weaken the guard to get a commit through.
+- The guard cannot catch everything (names, session ids, prompt texts, real
+  test output). Still read the staged diff before every commit. If something
+  sensitive was already committed, tell Kevin before rewriting history.
 - Commit author email: the GitHub noreply address, never a private one.
 
 ## Tech stack

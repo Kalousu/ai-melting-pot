@@ -25,6 +25,8 @@ Nur Bun und TypeScript; Laufzeit-Abhängigkeiten: `react`, `react-dom`, `@modelc
 bun install
 bun test            # alle Tests (Relay-Regeln, Outbox, Hook-Mapping, GitHub, Dashboard)
 bun run typecheck
+bun run guard       # Repo-Regeln: Secrets, persönliche Daten, verbotene Dateien, Abhängigkeiten
+git config core.hooksPath .githooks   # einmal pro Klon: Guard vor jedem Commit
 
 # Dashboard mit Demodaten (erfundene Personen, nur lokal):
 AMP_DB_PATH=./data/dev.sqlite bun server/src/dev-seed.ts

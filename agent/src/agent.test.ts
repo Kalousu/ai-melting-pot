@@ -72,7 +72,7 @@ describe("mapping and allowlist (V4)", () => {
 
   test("bash commands are shortened and secrets redacted", () => {
     const r = mapHook(
-      { hook_event_name: "PreToolUse", session_id: "s", tool_name: "Bash", tool_use_id: "t", tool_input: { command: "GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789 gh pr list" } },
+      { hook_event_name: "PreToolUse", session_id: "s", tool_name: "Bash", tool_use_id: "t", tool_input: { command: "GITHUB_TOKEN=" + "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789 gh pr list" } },
       st(),
       ctx,
     );

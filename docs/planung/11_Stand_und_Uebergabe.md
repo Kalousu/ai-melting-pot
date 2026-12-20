@@ -11,7 +11,7 @@ eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handove
 - Phase 0 erledigt. Spike 2 erledigt (ADR 0001). Spike 1 offen, erst für Phase 3.
 - Phase 1, Schritte 1–7 gebaut; `bun test` grün, `bun run typecheck` sauber. Details der Umsetzung: ADR 0002 (D1–D18).
 - CI prüft jeden PR (Tests, Typecheck, Guard für Secrets und persönliche Daten, PR-Regeln). `main` ist per Ruleset geschützt:
-  nur über PR, beide Checks Pflicht, Branch aktuell, nur Squash-Merge, kein Force-Push (#17, #20).
+  nur über PR, beide Checks Pflicht, nur Squash-Merge, kein Force-Push (#17, #20). Branches müssen nicht aktuell mit `main` sein (#23).
 - Relay läuft unter https://dashboard.kalousu.de. Betrieb und Updates: nur Kevin (README „Server betreiben“).
 - Mit echtem Claude Code gegen das Live-Relay geprüft: Agent erscheint in unter 2 s, Zusammenfassung pro Lauf,
   3× derselbe Fehler löst eine Warnung aus, Outbox liefert nach Ausfall vollständig.
@@ -56,7 +56,7 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - Nach `/compact` verlangt der Stop-Hook `publish_summary` auch in Sitzungen ohne geladenen MCP-Server (#3).
 - MCP-Werkzeuge werden verzögert geladen; der Agent sucht sie zuerst per ToolSearch.
 - `publish_summary` gibt es nur in Repos, die bei `install` eingetragen wurden (ADR 0002, D18).
-- `main` nimmt keine direkten Pushes an. Nach jedem Merge brauchen offene PRs „Update branch“ (bzw. `main` hineinmergen), sonst sperrt das Ruleset.
+- `main` nimmt keine direkten Pushes an. Offene PRs müssen nach einem Merge nicht aktualisiert werden; Merge Queue gibt es erst, wenn das Repo einer Organisation gehört. Schlägt die CI nach einem Merge auf `main` fehl, zuerst reparieren.
 - Guard vor jedem Commit einmal pro Klon einschalten: `git config core.hooksPath .githooks`.
 - Bun liegt in `~/.bun/bin`; falls `bun` fehlt: `export PATH="$HOME/.bun/bin:$PATH"`.
 - Windows: `status` meldet „hooks: not installed“, obwohl die Hooks eingetragen sind; `uninstall` entfernt sie nicht (#8). Connector bisher nur unter Linux voll geprüft.

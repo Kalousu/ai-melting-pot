@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { MAX_BATCH, PostEventsResponseSchema, type ClientEvent } from "@amp/shared";
 import { paths } from "./paths.ts";
+import { selfEntry } from "./version.ts";
 
 const MAX_OUTBOX_FILES = 20_000;
 const LOCK_STALE_MS = 30_000; // a background flusher refreshes its lock while it works // hard cap so a long outage cannot fill the disk
@@ -134,11 +135,11 @@ export function backgroundFlushRunning(now = Date.now()): boolean {
   }
 }
 
-/** Starts `cli.ts flush --background` detached (own session, no stdio), unless one is already running. */
+/** Starts `<this connector> flush --background` detached (own session, no stdio), unless one is already running. */
 export function spawnBackgroundFlush(): boolean {
   if (process.env.AMP_NO_BACKGROUND_FLUSH === "1" || backgroundFlushRunning()) return false;
   try {
-    const child = spawn(process.execPath, [join(import.meta.dir, "cli.ts"), "flush", "--background"], {
+    const child = spawn(process.execPath, [selfEntry(), "flush", "--background"], {
       detached: true,
       stdio: "ignore",
       env: process.env,

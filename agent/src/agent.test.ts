@@ -1,13 +1,14 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, statSync, utimesSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addPerson, createIdentity } from "../../server/src/auth.ts";
 import { createApp } from "../../server/src/app.ts";
 import { openDb } from "../../server/src/db.ts";
-import { saveConfig, saveToken } from "./config.ts";
+import { buildDev, buildRelease, releaseVersions } from "./build.ts";
+import { loadConfig, saveConfig, saveToken } from "./config.ts";
 import { runHook } from "./hook.ts";
-import { HOOK_EVENTS, SUMMARY_PERMISSION, hookCommand, hooksStatus, isOurs, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
+import { HOOK_EVENTS, SUMMARY_PERMISSION, hookCommand, hooksStatus, isOurs, launcherPath, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
 import { summaryToolOffered } from "./mcp.ts";
 import { SUMMARY_REASON, mapHook, safePath, scrubPaths } from "./map.ts";
 import { backgroundFlush, backgroundFlushRunning, enqueue, flush, pending, spawnBackgroundFlush } from "./outbox.ts";
@@ -420,10 +421,13 @@ describe("install into user settings (E3)", () => {
     expect(s.permissions.allow).toEqual([SUMMARY_PERMISSION]);
     expect(existsSync(`${settings}.amp-backup`)).toBe(true);
     expect(statSync(join(process.env.AMP_HOME!, "token")).mode & 0o777).toBe(0o600);
+    expect(readFileSync(launcherPath(), "utf8")).toContain("cli.ts");
+    expect(statSync(launcherPath()).mode & 0o111).toBeTruthy();
 
     uninstall(true);
     expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(original);
     expect(existsSync(join(process.env.AMP_HOME!, "token"))).toBe(false);
+    expect(existsSync(launcherPath())).toBe(false);
     delete process.env.AMP_CLAUDE_SETTINGS;
   });
 
@@ -444,6 +448,8 @@ describe("install into user settings (E3)", () => {
     expect(isOurs("/usr/bin/bun /opt/amp/agent/src/cli.ts hook")).toBe(true);
     expect(isOurs("C:\\tools\\other\\cli.ts hook")).toBe(false);
     expect(isOurs("bun /opt/amp/agent/src/cli.ts mcp")).toBe(false);
+    expect(isOurs("'C:\\Users\\<user>\\.bun\\bin\\bun.exe' 'C:\\Users\\<user>\\AppData\\Local\\amp\\0.1.0\\amp.js' hook")).toBe(true);
+    expect(isOurs("~/.bun/bin/bun ~/.local/share/amp/0.1.0/amp.js hook")).toBe(true);
     // a Windows install is found, removed, and not doubled by a second install
     const win = "'C:\\Users\\<user>\\.bun\\bin\\bun.exe' 'C:\\Users\\<user>\\amp\\agent\\src\\cli.ts' hook";
     const s = { hooks: Object.fromEntries(HOOK_EVENTS.map((ev) => [ev, [{ hooks: [{ type: "command", command: win, timeout: 10 }] }]])) };
@@ -451,6 +457,8 @@ describe("install into user settings (E3)", () => {
     expect(withOurHooks(s).hooks!.Stop).toHaveLength(1);
     process.env.AMP_CLAUDE_SETTINGS = join(tmp("winset"), "settings.json");
     writeFileSync(process.env.AMP_CLAUDE_SETTINGS, JSON.stringify(s));
+    expect(hooksStatus()).toBe("clone"); // still runs the clone's cli.ts (before ADR 0003)
+    writeFileSync(process.env.AMP_CLAUDE_SETTINGS, JSON.stringify(withOurHooks(s, "C:\\Users\\<user>\\AppData\\Local\\amp\\0.1.0\\amp.js")));
     expect(hooksStatus()).toBe("installed");
     const { SubagentStop: _new, ...old } = s.hooks;
     writeFileSync(process.env.AMP_CLAUDE_SETTINGS, JSON.stringify({ hooks: old }));
@@ -493,4 +501,96 @@ describe("install into user settings (E3)", () => {
     saveConfig({ relay_url: relayUrl, projects: [project], disconnected: true, require_summary: true });
     expect(summaryToolOffered(team)).toBe(false); // emergency brake
   });
+});
+
+describe("connector as a fixed version (ADR 0003)", () => {
+  const ROOT = join(import.meta.dir, "..", "..");
+  const run = (dir: string, ...a: string[]) => {
+    const p = Bun.spawnSync(["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...a], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (p.exitCode !== 0) throw new Error(p.stderr.toString());
+    return p.stdout.toString();
+  };
+  /** A clone with tag connector-v0.1.0, one more commit on top (with a marker), and node_modules like after `bun install`. */
+  function tagged(): string {
+    const repo = tmp("clone");
+    run(repo, "init", "-q");
+    run(repo, "remote", "add", "origin", "https://github.com/team/repo.git");
+    for (const d of ["agent/src", "shared/src"]) cpSync(join(ROOT, d), join(repo, d), { recursive: true });
+    for (const f of ["agent/package.json", "shared/package.json"]) cpSync(join(ROOT, f), join(repo, f));
+    writeFileSync(join(repo, ".gitignore"), "node_modules\n");
+    run(repo, "add", ".gitignore", "agent", "shared");
+    run(repo, "commit", "-qm", "release");
+    run(repo, "tag", "-a", "-m", "release", "connector-v0.1.0");
+    writeFileSync(join(repo, "agent/src/marker.ts"), '(globalThis as Record<string, unknown>).marker = "CHECKOUT-ONLY";\n');
+    writeFileSync(join(repo, "agent/src/cli.ts"), readFileSync(join(repo, "agent/src/cli.ts"), "utf8") + 'import "./marker.ts";\n');
+    run(repo, "add", "agent");
+    run(repo, "commit", "-qm", "after the release");
+    for (const pkg of ["agent", "shared"]) symlinkSync(join(ROOT, pkg, "node_modules"), join(repo, pkg, "node_modules"));
+    return repo;
+  }
+
+  test("builds a release from its tag, not from the checkout, and never overwrites it", async () => {
+    const repo = tagged();
+    expect(releaseVersions(repo)).toEqual(["0.1.0"]);
+    const r = await buildRelease({ repo });
+    expect(r).toMatchObject({ version: "0.1.0", built: true });
+    expect(r.file).toBe(join(process.env.AMP_HOME!, "versions", "0.1.0", "amp.js"));
+    const code = readFileSync(r.file, "utf8");
+    expect(code.includes("CHECKOUT-ONLY")).toBe(false);
+    expect(code.includes('"0.1.0"')).toBe(true);
+    writeFileSync(r.file, "// installed earlier");
+    expect(await buildRelease({ repo })).toMatchObject({ version: "0.1.0", built: false });
+    expect(readFileSync(r.file, "utf8")).toBe("// installed earlier");
+    await expect(buildRelease({ repo, version: "0.2.0" })).rejects.toThrow("not found");
+    expect(run(repo, "status", "--porcelain")).toBe(""); // clone untouched
+
+    const dev = await buildDev(repo);
+    expect(dev.version).toMatch(/^dev-[0-9a-f]{10}$/);
+    expect(readFileSync(dev.file, "utf8").includes("CHECKOUT-ONLY")).toBe(true);
+
+    const untagged = tmp("untagged");
+    run(untagged, "init", "-q");
+    await expect(buildRelease({ repo: untagged })).rejects.toThrow("no release tag");
+  });
+
+  test("install from the clone: hooks, MCP and amp run the release; a branch switch changes nothing", async () => {
+    const repo = tagged();
+    const settings = join(tmp("claude"), "settings.json");
+    const env = { ...process.env, AMP_SOURCE: repo, AMP_TOKEN: token, AMP_CLAUDE_SETTINGS: settings, AMP_NO_BACKGROUND_FLUSH: "1" };
+    const exec = async (argv: string[], stdin?: string) => {
+      const p = Bun.spawn(argv, { env, stdin: stdin ? new Blob([stdin]) : "ignore", stdout: "pipe", stderr: "pipe" });
+      const [out, err] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()];
+      return { code: await p.exited, out: out + err };
+    };
+    const cli = (args: string[]) => exec([process.execPath, ...args]);
+    const first = await cli([join(ROOT, "agent/src/cli.ts"), "install", "--relay", relayUrl, "--project", project]);
+    expect(first.out).toContain("connector 0.1.0 built");
+    expect(first.code).toBe(0);
+    const release = join(process.env.AMP_HOME!, "versions", "0.1.0", "amp.js");
+    const s = JSON.parse(readFileSync(settings, "utf8"));
+    for (const ev of HOOK_EVENTS) expect(s.hooks[ev][0].hooks[0].command).toEndWith(`${release} hook`);
+    expect(loadConfig()?.connector).toEqual({ version: "0.1.0", path: release, source: repo });
+
+    // the clone moves on to a broken branch: the hook command from settings.json still runs the release
+    run(repo, "checkout", "-q", "-b", "other-branch");
+    writeFileSync(join(repo, "agent/src/cli.ts"), "throw new Error('broken branch');\n");
+    const before = count("session.started");
+    const input = JSON.stringify({ hook_event_name: "SessionStart", session_id: "s-adr3", cwd: repo, source: "startup" });
+    const hook = await exec(["sh", "-c", s.hooks.SessionStart[0].hooks[0].command], input);
+    expect(hook.code).toBe(0);
+    expect(count("session.started")).toBe(before + 1);
+
+    // `amp` is the release too; a second install keeps the stored token and the projects
+    const launcher = join(process.env.AMP_HOME!, "bin", "amp");
+    expect(readFileSync(launcher, "utf8")).toContain(release);
+    const status = await cli(["--eval", `Bun.spawnSync(["sh", ${JSON.stringify(launcher)}, "status"], { stdout: "inherit" })`]);
+    expect(status.out).toContain("connector:  0.1.0");
+    expect(status.out).toContain("hooks:      installed");
+    const again = await cli([release, "install"]);
+    expect(again.code).toBe(0);
+    expect(loadConfig()?.projects).toEqual([project]);
+  }, 30_000);
 });

@@ -7,6 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { loadConfig } from "./config.ts";
 import { repoInfo } from "./git.ts";
+import { VERSION } from "./version.ts";
 
 /** Claude Code starts MCP servers in the session directory and sets CLAUDE_PROJECT_DIR (checked with 2.1.346). */
 export function summaryToolOffered(dir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd()): boolean {
@@ -17,7 +18,7 @@ export function summaryToolOffered(dir = process.env.CLAUDE_PROJECT_DIR ?? proce
 }
 
 export async function runMcp(): Promise<void> {
-  const server = new McpServer({ name: "amp", version: "0.1.0" });
+  const server = new McpServer({ name: "amp", version: VERSION ?? "clone" });
   if (summaryToolOffered()) server.registerTool(
     "publish_summary",
     {

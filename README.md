@@ -45,33 +45,43 @@ AMP_DB_PATH=./data/dev.sqlite AMP_DEV_LOGIN=1 bun server/src/main.ts
    bun <pfad-zu-diesem-repo>/agent/src/cli.ts install --relay https://<dashboard-adresse>
    ```
 
+`install` baut den Connector aus dem neuesten Tag `connector-v<x.y.z>` des Klons zu einer Datei und legt sie in
+einen Ordner pro Version (`~/.local/share/amp/<version>/amp.js`, Windows: `%LOCALAPPDATA%\amp\<version>\`, ADR 0003).
+Hooks, MCP-Server und der Befehl `amp` starten diese Datei. Branch-Wechsel und `git pull` im Klon ändern also nichts
+an dem, was läuft; nichts wird heruntergeladen und nichts aktualisiert sich von selbst.
+
+Danach gibt es den Befehl `amp` (in `~/.local/bin`, Windows: `%LOCALAPPDATA%\amp\bin\amp.cmd`). Meldet die Shell
+„command not found“, den Ordner in den PATH aufnehmen, z. B. in `~/.bashrc`: `export PATH="$HOME/.local/bin:$PATH"`.
+Ein `install` ohne `amp` oder `bun …/cli.ts` davor ist der Linux-Systembefehl und meldet „missing file operand“.
+
+**Aktualisieren** (wenn es einen neuen Tag gibt): im Klon `git pull`, dann `amp install`. Der gespeicherte Token und
+die eingetragenen Repos bleiben; die alte Version bleibt liegen. Eine bestimmte Version: `amp install --version 0.1.0`.
+
 Den Token **nie in einen Chat mit Claude** kopieren, auch nicht in Screenshots oder Notizen. Ist das passiert:
 im Dashboard unter „Agent verbinden“ denselben Namen eingeben und „Token ersetzen“ bestätigen. Das alte Token gilt
-dann sofort nicht mehr; danach `install` mit dem neuen Token wiederholen.
-
-Nach einem Update dieses Repos zeigt `amp status` bei `hooks` womöglich „incomplete“ (neue Hooks, z. B. `SubagentStop`).
-Dann `install` einfach noch einmal ausführen; es ist idempotent.
+dann sofort nicht mehr; danach `amp install --new-token` und den neuen Token eingeben.
 
 `install` trägt die Hooks in `~/.claude/settings.json` ein (Benutzer-Einstellungen, nie ins Repo, E3;
 vorher wird `settings.json.amp-backup` angelegt), erlaubt dort das Werkzeug `mcp__amp__publish_summary`,
 registriert den MCP-Server `amp` im Benutzer-Scope und speichert den Token in `~/.config/amp/token` (Rechte 600).
 Der MCP-Server bietet `publish_summary` nur in den eingetragenen Team-Repos an; in allen anderen Projekten
-gibt es das Werkzeug nicht. `uninstall` entfernt Hooks und Erlaubnis wieder.
-
-Einen fertigen Befehl `amp` gibt es noch nicht (Vorschlag dazu: ADR 0003). Bis dahin einen Alias anlegen,
-z. B. in `~/.bashrc`, sonst immer den vollen Aufruf schreiben. Ein `install` ohne `bun …/cli.ts` davor ist der
-Linux-Systembefehl und meldet „missing file operand“.
-
-```bash
-alias amp='bun <pfad-zu-diesem-repo>/agent/src/cli.ts'
-```
+gibt es das Werkzeug nicht. Nur die erste Installation trägt das aktuelle Repo ein; ein weiteres Team-Repo
+mit `amp install --project <remote>`. `uninstall` entfernt Hooks, Erlaubnis und den Befehl `amp` wieder.
 
 | Befehl | Wirkung |
 | --- | --- |
-| `amp status` | Zeigt Verbindung, Projekte, Outbox und **was geteilt wird** |
+| `amp status` | Zeigt Verbindung, Projekte, Connector-Version, Outbox und **was geteilt wird** |
+| `amp install` | Neueste Version aus dem Klon installieren; nach `git pull` = Aktualisieren |
 | `amp disconnect` | **Notbremse**: Hooks tun nichts mehr, ungesendete Ereignisse werden gelöscht |
 | `amp connect` | Wieder verbinden |
-| `amp uninstall [--purge]` | Hooks und MCP-Server entfernen (`--purge`: auch Token, Outbox, Zustand) |
+| `amp uninstall [--purge]` | Hooks, MCP-Server und `amp` entfernen (`--purge`: auch Token, Outbox, Zustand, installierte Versionen) |
+
+Zeigt `amp status` bei `hooks` „incomplete“ oder „run from your clone“, `amp install` ausführen (bzw. beim ersten Mal
+nach dieser Umstellung den vollen Aufruf aus Schritt 3).
+
+**Am Connector selbst arbeiten:** `bun agent/src/cli.ts install --dev` installiert den Stand des Klons als
+Entwicklungsversion (`dev-<commit>`); danach wieder `amp install` für die feste Version. Eine neue Version
+veröffentlicht Kevin als Tag auf dem aktuellen `main`: `git tag -a connector-v<x.y.z> -m "Connector <x.y.z>" && git push origin connector-v<x.y.z>`.
 
 **Geteilt** wird nur für Repos, die bei `install` eingetragen wurden: Sitzung Start/Ende, welches Werkzeug lief,
 Dateipfad relativ zum Repo bzw. gekürzter Befehl ohne Secrets, gekürzte Fehlermeldungen, Issue-Nummer aus dem

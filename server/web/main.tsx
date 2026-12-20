@@ -1,11 +1,25 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { DashboardServerMessage, PresenceRow, StoredEvent } from "@amp/shared";
-import { attention, describe, groupByIssue, logEntries, mergeEvents, myIssues, relTime, type Issue, type IssueGroup } from "./lib.ts";
+import {
+  attention,
+  describe,
+  feedStart,
+  groupByIssue,
+  identityAction,
+  loadErrorText,
+  loginNotice,
+  logEntries,
+  MAX_EVENTS,
+  mergeEvents,
+  myIssues,
+  parseIssueInput,
+  relTime,
+  type Issue,
+  type IssueGroup,
+} from "./lib.ts";
 
 type Me = { person: string; name: string; last_visit_seq: number; head_seq: number };
-
-const LIVE_MAX_EVENTS = 5000; // kept in memory while live (limit for long absences: #11)
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
@@ -14,7 +28,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Reads the feed after `after`, at most 20 pages; `next_after` is the last seq read. */
+/** Reads the feed after `after`, at most 20 pages (= MAX_EVENTS); `next_after` is the last seq read. */
 async function loadFeed(after: number): Promise<{ events: StoredEvent[]; next_after: number }> {
   const events: StoredEvent[] = [];
   for (let i = 0; i < 20; i++) {
@@ -47,6 +61,9 @@ function App() {
   const [live, setLive] = useState(false);
   const [tick, setTick] = useState(0);
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // events since the last visit were left out because there were too many (#11)
+  const [skipped, setSkipped] = useState(false);
   const presenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // highest seq known to be loaded without gaps; catch-up after a reconnect starts here (#10)
   const cursor = useRef(0);
@@ -55,23 +72,32 @@ function App() {
     api<PresenceRow[]>("/api/presence").then(setPresence).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const m = await api<Me>("/api/me");
-        setMe(m);
-        const [p, i] = await Promise.all([api<PresenceRow[]>("/api/presence"), api<Issue[]>("/api/issues")]);
-        setPresence(p);
-        setIssues(i);
-        const feed = await loadFeed(Math.max(0, Math.min(m.last_visit_seq, m.head_seq - 1500)));
-        cursor.current = feed.next_after;
-        setEvents(feed.events);
-        setReady(true);
-      } catch (e) {
-        if ((e as Error).message === "401") setLoggedOut(true);
-      }
-    })();
+  // first load; on failure the page offers a retry instead of hanging on "Lade …" (#12)
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const m = await api<Me>("/api/me");
+      // presence and issue titles are optional: without them the rest still works (presence reloads on events)
+      const [p, i] = await Promise.all([api<PresenceRow[]>("/api/presence").catch(() => []), api<Issue[]>("/api/issues").catch(() => [])]);
+      // since the last visit, plus ~1500 earlier events for the log; never more than MAX_EVENTS, newest first (#11)
+      const start = feedStart(Math.max(0, Math.min(m.last_visit_seq, m.head_seq - 1500)), m.head_seq);
+      const feed = await loadFeed(start.after);
+      cursor.current = feed.next_after;
+      setPresence(p);
+      setIssues(i);
+      setEvents(feed.events);
+      setSkipped(start.skipped);
+      setMe(m);
+      setReady(true);
+    } catch (e) {
+      if ((e as Error).message === "401") setLoggedOut(true);
+      else setLoadError(loadErrorText(e));
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   // live updates; after every (re)connect fetch what was missed while offline (#10)
   useEffect(() => {
@@ -85,11 +111,19 @@ function App() {
       let synced = false;
       socket.onopen = async () => {
         try {
-          // subscribed before this request, so live events cover everything after it
-          const feed = await loadFeed(cursor.current);
+          // subscribed before these requests, so live events cover everything after them
+          const { head_seq } = await api<Me>("/api/me");
+          // after a very long time offline, jump to the newest MAX_EVENTS instead of loading the old gap first (#11)
+          const start = feedStart(cursor.current, head_seq);
+          const feed = await loadFeed(start.after);
           if (stop || ws !== socket) return;
-          setEvents((prev) => mergeEvents(prev, feed.events, LIVE_MAX_EVENTS));
-          cursor.current = Math.max(cursor.current, feed.next_after);
+          setEvents((prev) =>
+            start.skipped
+              ? mergeEvents(feed.events, prev.filter((e) => e.seq > feed.next_after), MAX_EVENTS)
+              : mergeEvents(prev, feed.events, MAX_EVENTS),
+          );
+          if (start.skipped) setSkipped(true);
+          cursor.current = start.skipped ? feed.next_after : Math.max(cursor.current, feed.next_after);
           synced = true;
           retry = 1000;
           setLive(true);
@@ -110,7 +144,7 @@ function App() {
       socket.onmessage = (m) => {
         const msg = JSON.parse(String(m.data)) as DashboardServerMessage;
         if (msg.kind !== "event") return;
-        setEvents((prev) => mergeEvents(prev, [msg.event], LIVE_MAX_EVENTS));
+        setEvents((prev) => mergeEvents(prev, [msg.event], MAX_EVENTS));
         // before the catch-up finished, the gap below this event may still be open
         if (synced) cursor.current = Math.max(cursor.current, msg.event.seq);
         if (presenceTimer.current) clearTimeout(presenceTimer.current);
@@ -139,12 +173,21 @@ function App() {
   void tick;
 
   if (loggedOut) return <Login />;
+  if (loadError)
+    return (
+      <div className="load-error" role="alert">
+        <h1>Team-Dashboard</h1>
+        <p>{loadError}</p>
+        <button onClick={() => void load()}>Erneut versuchen</button>
+      </div>
+    );
   if (!me) return <div className="loading">Lade …</div>;
 
   const markSeen = async () => {
     const head = events.at(-1)?.seq ?? me.head_seq;
     const r = await api<{ last_visit_seq: number }>("/api/visit", { method: "POST", body: JSON.stringify({ seq: head }) });
     setMe({ ...me, last_visit_seq: r.last_visit_seq });
+    setSkipped(false);
   };
 
   return (
@@ -172,7 +215,7 @@ function App() {
 
       <section>
         <h2>Wer arbeitet woran</h2>
-        <PresenceTable presence={presence} issues={issueMap} me={me.person} />
+        <PresenceTable presence={presence} issues={issueMap} me={me.person} onAssigned={loadPresence} />
       </section>
 
       <section>
@@ -185,6 +228,12 @@ function App() {
             Alles gesehen
           </button>
         </div>
+        {skipped && (
+          <p className="notice">
+            Du warst länger weg: Geladen sind nur die neuesten rund {MAX_EVENTS.toLocaleString("de-DE")} Ereignisse. Ältere Ereignisse seit deinem letzten Besuch
+            fehlen in dieser Ansicht.
+          </p>
+        )}
         {groups.length === 0 && <p className="empty">Nichts Neues{onlyMine && hiddenGroups > 0 ? ` in deinen Issues (${hiddenGroups} weitere Issues mit Neuigkeiten)` : ""}.</p>}
         {groups.map((g) => (
           <GroupCard key={String(g.issue)} g={g} />
@@ -216,12 +265,12 @@ function App() {
       </section>
 
       <Stats />
-      <Setup />
+      <Setup login={me.person} />
     </div>
   );
 }
 
-function PresenceTable({ presence, issues, me }: { presence: PresenceRow[]; issues: Map<number, Issue>; me: string }) {
+function PresenceTable({ presence, issues, me, onAssigned }: { presence: PresenceRow[]; issues: Map<number, Issue>; me: string; onAssigned: () => void }) {
   if (!presence.length) return <p className="empty">Noch niemand freigeschaltet.</p>;
   return (
     <table className="presence">
@@ -238,7 +287,7 @@ function PresenceTable({ presence, issues, me }: { presence: PresenceRow[]; issu
                   {a.issue_source && <span className="muted"> ({a.issue_source === "prompt" ? "aus Auftrag" : a.issue_source === "branch" ? "aus Branch" : a.issue_source === "pr" ? "aus PR" : "manuell"})</span>}
                   {a.branch && <span className="muted"> · {a.branch}</span>}
                   <span className="muted"> · seit {relTime(a.since).replace("vor ", "")}</span>
-                  {p.person === me && <AssignIssue sessionId={a.session_id} current={a.issue} />}
+                  {p.person === me && <AssignIssue sessionId={a.session_id} current={a.issue} onDone={onAssigned} />}
                 </div>
               ))}
               {p.human_activity && (
@@ -256,12 +305,21 @@ function PresenceTable({ presence, issues, me }: { presence: PresenceRow[]; issu
   );
 }
 
-function AssignIssue({ sessionId, current }: { sessionId: string; current: number | null }) {
+function AssignIssue({ sessionId, current, onDone }: { sessionId: string; current: number | null; onDone: () => void }) {
   const [open, setOpen] = useState(false);
-  const [val, setVal] = useState(current ? String(current) : "");
+  const [val, setVal] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   if (!open)
     return (
-      <button className="link small" onClick={() => setOpen(true)}>
+      <button
+        className="link small"
+        onClick={() => {
+          setVal(current ? String(current) : "");
+          setErr(null);
+          setOpen(true);
+        }}
+      >
         {current ? "ändern" : "Issue zuordnen"}
       </button>
     );
@@ -270,12 +328,35 @@ function AssignIssue({ sessionId, current }: { sessionId: string; current: numbe
       className="inline"
       onSubmit={(e) => {
         e.preventDefault();
-        const n = val.trim() ? Number(val.replace("#", "")) : null;
-        api(`/api/sessions/${sessionId}/issue`, { method: "POST", body: JSON.stringify({ issue: n }) }).then(() => location.reload());
+        // a typo must never silently remove a correct mapping (#13)
+        const parsed = parseIssueInput(val);
+        if (!parsed.ok) {
+          setErr("Bitte nur eine Issue-Nummer eingeben, z. B. 42. Leer lassen entfernt die Zuordnung.");
+          return;
+        }
+        setBusy(true);
+        setErr(null);
+        api(`/api/sessions/${sessionId}/issue`, { method: "POST", body: JSON.stringify({ issue: parsed.issue }) })
+          .then(() => {
+            setOpen(false);
+            onDone();
+          })
+          .catch((x: Error) => setErr(x.message === "401" ? "Du bist nicht mehr angemeldet. Bitte lade die Seite neu." : `Zuordnung nicht gespeichert (${x.message}).`))
+          .finally(() => setBusy(false));
       }}
     >
-      <input value={val} onChange={(e) => setVal(e.target.value)} placeholder="#42" size={5} />
-      <button type="submit">OK</button>
+      <input aria-label="Issue-Nummer" aria-invalid={err ? true : undefined} value={val} onChange={(e) => setVal(e.target.value)} placeholder="#42" size={5} />
+      <button type="submit" disabled={busy}>
+        OK
+      </button>
+      <button type="button" className="link small" onClick={() => setOpen(false)}>
+        Abbrechen
+      </button>
+      {err && (
+        <span className="bad field-error" role="alert">
+          {err}
+        </span>
+      )}
     </form>
   );
 }
@@ -343,11 +424,23 @@ function Stats() {
   );
 }
 
-function Setup() {
+type OwnIdentity = { name: string; revoked: number; created_at: string };
+
+function Setup({ login }: { login: string }) {
   const [open, setOpen] = useState(false);
   const [suffix, setSuffix] = useState("main");
+  const [own, setOwn] = useState<OwnIdentity[]>([]);
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [result, setResult] = useState<{ identity: string; token: string; relay: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const loadOwn = useCallback(() => {
+    api<OwnIdentity[]>("/api/my/identities").then(setOwn).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (open) loadOwn();
+  }, [open, loadOwn]);
+
   if (!open)
     return (
       <footer>
@@ -356,6 +449,8 @@ function Setup() {
         </button>
       </footer>
     );
+  const action = identityAction(login, suffix, own.map((i) => i.name));
+  const name = `${login.toLowerCase()}-${suffix}`;
   return (
     <section className="setup">
       <h2>Agent verbinden</h2>
@@ -364,19 +459,64 @@ function Setup() {
         Issue-Nummer aus deinem Auftrag, Branch-Name und die Zusammenfassung deines Agenten. <b>Nie</b> geteilt: Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben,
         Antworten von Claude. Notbremse: <code>amp disconnect</code>.
       </p>
+      {own.length > 0 && (
+        <p className="muted">
+          Deine Agenten:{" "}
+          {own.map((i, n) => (
+            <span key={i.name}>
+              {n > 0 && ", "}
+              <code>{i.name}</code>
+              {i.revoked ? " (gesperrt)" : ""}
+            </span>
+          ))}
+        </p>
+      )}
       {!result ? (
         <form
-          className="inline"
+          className="inline setup-form"
           onSubmit={(e) => {
             e.preventDefault();
+            if (action === "invalid") return;
+            if (action === "replace" && !confirmReplace) return;
             setErr(null);
-            api<{ identity: string; token: string; relay: string }>("/api/my/identities", { method: "POST", body: JSON.stringify({ suffix }) })
-              .then(setResult)
+            api<{ identity: string; token: string; relay: string }>("/api/my/identities", {
+              method: "POST",
+              body: JSON.stringify({ suffix, replace: action === "replace" }),
+            })
+              .then((r) => {
+                setResult(r);
+                setConfirmReplace(false);
+                loadOwn();
+              })
               .catch((x: Error) => setErr(x.message));
           }}
         >
-          Name des Agenten: <input value={suffix} onChange={(e) => setSuffix(e.target.value)} size={12} /> <button type="submit">Token erzeugen</button>
-          {err && <span className="bad"> {err}</span>}
+          <label>
+            Name des Agenten:{" "}
+            <input
+              value={suffix}
+              onChange={(e) => {
+                setSuffix(e.target.value);
+                setConfirmReplace(false);
+              }}
+              size={12}
+            />
+          </label>{" "}
+          <button type="submit" disabled={action === "invalid" || (action === "replace" && !confirmReplace)}>
+            {action === "replace" ? "Token ersetzen" : "Token erzeugen"}
+          </button>
+          {action === "invalid" && <span className="bad field-error"> Nur Kleinbuchstaben, Ziffern und Bindestriche, höchstens 20 Zeichen.</span>}
+          {action === "replace" && (
+            // replacing cuts off a running connector until the new token is entered (#14)
+            <span className="replace-warning" role="note">
+              <code>{name}</code> gibt es schon. Ein neues Token macht das bisherige sofort ungültig: Ein laufender Connector mit diesem Namen sendet dann
+              nichts mehr, bis du das neue Token einträgst. Für einen weiteren Rechner lieber einen neuen Namen wählen.
+              <label>
+                <input type="checkbox" checked={confirmReplace} onChange={(e) => setConfirmReplace(e.target.checked)} /> Ja, Token von {name} ersetzen
+              </label>
+            </span>
+          )}
+          {err && <span className="bad field-error"> {err}</span>}
         </form>
       ) : (
         <div>
@@ -392,10 +532,16 @@ function Setup() {
 }
 
 function Login() {
+  const notice = loginNotice(location.search);
   return (
     <div className="login">
       <h1>Team-Dashboard</h1>
       <p>Wer arbeitet woran – Menschen und Agenten.</p>
+      {notice && (
+        <p className="login-notice" role="alert">
+          {notice}
+        </p>
+      )}
       <a className="button" href="/auth/github/login">
         Mit GitHub anmelden
       </a>

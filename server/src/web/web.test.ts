@@ -5,7 +5,7 @@ import { createApp, type WsData } from "../app.ts";
 import { loadConfig } from "../config.ts";
 import { openDb } from "../db.ts";
 import { appendEvents } from "../store.ts";
-import { attention, groupByIssue, logEntries, mergeEvents, myIssues } from "../../web/lib.ts";
+import { attention, feedStart, groupByIssue, identityAction, loadErrorText, loginNotice, logEntries, mergeEvents, myIssues, parseIssueInput } from "../../web/lib.ts";
 import { buildAssets } from "./assets.ts";
 import { dashboardRoutes, type Fetch } from "./routes.ts";
 
@@ -66,9 +66,20 @@ describe("GitHub login (E11)", () => {
 
   test("unknown accounts and forged state are refused", async () => {
     const { app } = setup(githubFake("stranger"));
-    expect((await login(app)).status).toBe(403);
+    // not enabled: back to the login page with a notice, no session cookie (#15)
+    const refused = await login(app);
+    expect(refused.status).toBe(302);
+    expect(refused.headers.get("location")).toBe("/?login=not-enabled");
+    expect(refused.headers.getSetCookie().some((c) => c.startsWith("amp_session="))).toBe(false);
     const forged = (await app.fetch(req("/auth/github/callback?code=abc&state=x", { cookie: "amp_oauth_state=y" })))!;
     expect(forged.status).toBe(400);
+  });
+
+  test("a failed GitHub token exchange goes back to the login page (#15)", async () => {
+    const { app } = setup(async () => Response.json({ error: "bad_verification_code" }));
+    const res = await login(app);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/?login=failed");
   });
 
   test("API needs a login", async () => {
@@ -128,8 +139,12 @@ describe("dashboard API", () => {
     const body = (await res.json()) as { identity: string; token: string };
     expect(body.identity).toBe("katrin-laptop");
     expect(identityByToken(db, body.token)?.name).toBe("katrin-laptop");
-    // calling again rotates: old token stops working
-    const again = (await (await app.fetch(req("/api/my/identities", { method: "POST", body: JSON.stringify({ suffix: "laptop" }), cookie })))!.json()) as { token: string };
+    // the same name again is refused unless replacing is asked for explicitly (#14)
+    const plain = (await app.fetch(req("/api/my/identities", { method: "POST", body: JSON.stringify({ suffix: "laptop" }), cookie })))!;
+    expect(plain.status).toBe(409);
+    expect(identityByToken(db, body.token)?.name).toBe("katrin-laptop");
+    // replace: old token stops working
+    const again = (await (await app.fetch(req("/api/my/identities", { method: "POST", body: JSON.stringify({ suffix: "laptop", replace: true }), cookie })))!.json()) as { token: string };
     expect(identityByToken(db, body.token)).toBeNull();
     expect(identityByToken(db, again.token)?.name).toBe("katrin-laptop");
     const bad = (await app.fetch(req("/api/my/identities", { method: "POST", body: JSON.stringify({ suffix: "../x" }), cookie })))!;
@@ -227,6 +242,40 @@ describe("view logic (A6)", () => {
   test("log hides single tool calls unless details are on", () => {
     expect(logEntries(evs, false).map((e) => e.type)).toEqual(["alert.threshold", "summary.published", "tool.failed"]);
     expect(logEntries(evs, true)).toHaveLength(6);
+  });
+
+  test("long absence: load at most the newest window, say when events are left out (#11)", () => {
+    // recent visit: from the visit on, nothing skipped
+    expect(feedStart(98_500, 100_000)).toEqual({ after: 98_500, skipped: false });
+    // weeks away: jump to the newest 20 000 instead of stopping in the old gap
+    expect(feedStart(10, 100_000)).toEqual({ after: 80_000, skipped: true });
+    expect(feedStart(10, 100_000, 500)).toEqual({ after: 99_500, skipped: true });
+    // small relay: everything fits
+    expect(feedStart(0, 900)).toEqual({ after: 0, skipped: false });
+  });
+
+  test("issue input: typos never remove a mapping (#13)", () => {
+    expect(parseIssueInput("42")).toEqual({ ok: true, issue: 42 });
+    expect(parseIssueInput(" #42 ")).toEqual({ ok: true, issue: 42 });
+    expect(parseIssueInput("")).toEqual({ ok: true, issue: null });
+    expect(parseIssueInput("   ")).toEqual({ ok: true, issue: null });
+    for (const bad of ["42a", "abc", "4 2", "#", "0", "-3", "1.5", "1e3", "12345678901"]) expect(parseIssueInput(bad), bad).toEqual({ ok: false });
+  });
+
+  test("setup: an existing name means replacing its token (#14)", () => {
+    expect(identityAction("Katrin", "main", ["katrin-main"])).toBe("replace");
+    expect(identityAction("katrin", "laptop", ["katrin-main"])).toBe("create");
+    expect(identityAction("katrin", "Main", [])).toBe("invalid");
+    expect(identityAction("katrin", "", [])).toBe("invalid");
+  });
+
+  test("load errors and login notices are readable (#12, #15)", () => {
+    expect(loadErrorText(new TypeError("Failed to fetch"))).toContain("nicht erreichbar");
+    expect(loadErrorText(new Error("HTTP 500"))).toContain("HTTP 500");
+    expect(loginNotice("?login=not-enabled")).toContain("nicht freigeschaltet");
+    expect(loginNotice("?login=failed")).toContain("nicht geklappt");
+    expect(loginNotice("?login=<script>")).toBeNull();
+    expect(loginNotice("")).toBeNull();
   });
 
   test("merge after reconnect: no duplicates, seq order, newest kept (#10)", () => {

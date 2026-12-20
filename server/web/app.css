@@ -85,3 +85,13 @@ pre.token { user-select: all; }
 .login .button { display: inline-block; margin-top: 12px; padding: 10px 18px; background: var(--text); color: var(--bg); border-radius: 8px; text-decoration: none; }
 .loading { padding: 40px; color: var(--muted); }
 .stats { font-size: 13px; margin-top: 24px; }
+/* notices and errors (#11–#15) */
+.notice { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 6px; padding: 8px 12px; font-size: 14px; }
+.load-error { max-width: 520px; margin: 18vh auto; padding: 0 20px; }
+.load-error p { line-height: 1.45; }
+.field-error { font-size: 13px; }
+form.inline { flex-wrap: wrap; }
+.setup-form { margin-left: 0; }
+.replace-warning { display: block; flex-basis: 100%; max-width: 760px; margin-top: 6px; padding: 8px 12px; font-size: 14px; line-height: 1.45; border: 1px solid var(--warn); border-radius: 6px; }
+.replace-warning label { display: block; margin-top: 6px; font-weight: 600; }
+.login-notice { text-align: left; background: var(--card); border: 1px solid var(--warn); border-radius: 8px; padding: 10px 14px; line-height: 1.45; }

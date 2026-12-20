@@ -126,6 +126,24 @@ export function describe(e: StoredEvent): string {
   }
 }
 
+/**
+ * Merges events by seq: drops duplicates, keeps seq order, keeps at most `max` (newest).
+ * Live events, catch-up pages after a reconnect and the first load can overlap or arrive out of order (#10).
+ */
+export function mergeEvents(prev: StoredEvent[], incoming: StoredEvent[], max = Infinity): StoredEvent[] {
+  if (!incoming.length) return prev;
+  const last = prev.at(-1)?.seq ?? 0;
+  let merged: StoredEvent[];
+  if (incoming.every((e, i) => e.seq > (i ? incoming[i - 1]!.seq : last))) {
+    merged = prev.concat(incoming); // common case: newer events in order
+  } else {
+    const bySeq = new Map(prev.map((e) => [e.seq, e]));
+    for (const e of incoming) bySeq.set(e.seq, e);
+    merged = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+  }
+  return merged.length > max ? merged.slice(-max) : merged;
+}
+
 /** Log view: hides single tool calls unless details are requested (A6). */
 export function logEntries(events: StoredEvent[], details: boolean, max = 150): StoredEvent[] {
   const filtered = details ? events : events.filter((e) => e.type !== "tool.started" && e.type !== "tool.succeeded");

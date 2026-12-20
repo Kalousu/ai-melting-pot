@@ -1,15 +1,29 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { DashboardServerMessage, PresenceRow, StoredEvent } from "@amp/shared";
-import { attention, describe, groupByIssue, logEntries, myIssues, relTime, type Issue, type IssueGroup } from "./lib.ts";
+import { attention, describe, groupByIssue, logEntries, mergeEvents, myIssues, relTime, type Issue, type IssueGroup } from "./lib.ts";
 
 type Me = { person: string; name: string; last_visit_seq: number; head_seq: number };
+
+const LIVE_MAX_EVENTS = 5000; // kept in memory while live (limit for long absences: #11)
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
   if (res.status === 401) throw new Error("401");
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
   return (await res.json()) as T;
+}
+
+/** Reads the feed after `after`, at most 20 pages; `next_after` is the last seq read. */
+async function loadFeed(after: number): Promise<{ events: StoredEvent[]; next_after: number }> {
+  const events: StoredEvent[] = [];
+  for (let i = 0; i < 20; i++) {
+    const page = await api<{ events: StoredEvent[]; next_after: number; has_more: boolean }>(`/api/feed?after=${after}&limit=1000`);
+    events.push(...page.events);
+    after = page.next_after;
+    if (!page.has_more) break;
+  }
+  return { events, next_after: after };
 }
 
 const HUMAN_LABEL: Record<string, string> = {
@@ -32,7 +46,10 @@ function App() {
   const [details, setDetails] = useState(false);
   const [live, setLive] = useState(false);
   const [tick, setTick] = useState(0);
+  const [ready, setReady] = useState(false);
   const presenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // highest seq known to be loaded without gaps; catch-up after a reconnect starts here (#10)
+  const cursor = useRef(0);
 
   const loadPresence = useCallback(() => {
     api<PresenceRow[]>("/api/presence").then(setPresence).catch(() => {});
@@ -46,41 +63,56 @@ function App() {
         const [p, i] = await Promise.all([api<PresenceRow[]>("/api/presence"), api<Issue[]>("/api/issues")]);
         setPresence(p);
         setIssues(i);
-        let after = Math.max(0, Math.min(m.last_visit_seq, m.head_seq - 1500));
-        const all: StoredEvent[] = [];
-        for (let i = 0; i < 20; i++) {
-          const page = await api<{ events: StoredEvent[]; next_after: number; has_more: boolean }>(`/api/feed?after=${after}&limit=1000`);
-          all.push(...page.events);
-          after = page.next_after;
-          if (!page.has_more) break;
-        }
-        setEvents(all);
+        const feed = await loadFeed(Math.max(0, Math.min(m.last_visit_seq, m.head_seq - 1500)));
+        cursor.current = feed.next_after;
+        setEvents(feed.events);
+        setReady(true);
       } catch (e) {
         if ((e as Error).message === "401") setLoggedOut(true);
       }
     })();
   }, []);
 
-  // live updates
+  // live updates; after every (re)connect fetch what was missed while offline (#10)
   useEffect(() => {
-    if (!me) return;
+    if (!ready) return;
     let ws: WebSocket | null = null;
     let stop = false;
     let retry = 1000;
     const connect = () => {
-      ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-      ws.onopen = () => {
-        setLive(true);
-        retry = 1000;
+      const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+      ws = socket;
+      let synced = false;
+      socket.onopen = async () => {
+        try {
+          // subscribed before this request, so live events cover everything after it
+          const feed = await loadFeed(cursor.current);
+          if (stop || ws !== socket) return;
+          setEvents((prev) => mergeEvents(prev, feed.events, LIVE_MAX_EVENTS));
+          cursor.current = Math.max(cursor.current, feed.next_after);
+          synced = true;
+          retry = 1000;
+          setLive(true);
+          loadPresence();
+        } catch (e) {
+          if ((e as Error).message === "401") {
+            stop = true;
+            setLoggedOut(true);
+          }
+          socket.close(); // retry the whole connect, including the catch-up
+        }
       };
-      ws.onclose = () => {
+      socket.onclose = () => {
+        if (ws !== socket) return;
         setLive(false);
         if (!stop) setTimeout(connect, (retry = Math.min(retry * 2, 30_000)));
       };
-      ws.onmessage = (m) => {
+      socket.onmessage = (m) => {
         const msg = JSON.parse(String(m.data)) as DashboardServerMessage;
         if (msg.kind !== "event") return;
-        setEvents((prev) => (prev.length && prev[prev.length - 1]!.seq >= msg.event.seq ? prev : [...prev.slice(-5000), msg.event]));
+        setEvents((prev) => mergeEvents(prev, [msg.event], LIVE_MAX_EVENTS));
+        // before the catch-up finished, the gap below this event may still be open
+        if (synced) cursor.current = Math.max(cursor.current, msg.event.seq);
         if (presenceTimer.current) clearTimeout(presenceTimer.current);
         presenceTimer.current = setTimeout(loadPresence, 500);
       };
@@ -91,8 +123,9 @@ function App() {
       stop = true;
       ws?.close();
       clearInterval(t);
+      if (presenceTimer.current) clearTimeout(presenceTimer.current);
     };
-  }, [me, loadPresence]);
+  }, [ready, loadPresence]);
 
   const issueMap = useMemo(() => new Map(issues.map((i) => [i.number, i])), [issues]);
   const mine = useMemo(() => (me ? myIssues(me.person, events, issues, presence) : new Set<number>()), [me, events, issues, presence]);

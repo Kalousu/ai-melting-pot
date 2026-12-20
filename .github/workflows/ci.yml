@@ -1,0 +1,74 @@
+# Hard gates from CLAUDE.md as required checks (#17).
+# Security: runs on pull_request (never pull_request_target), read-only token,
+# no secrets, actions pinned to commit SHAs, PR text only read from the event
+# file by Bun, never interpolated into shell. No deployment (CD to the relay is
+# rejected, see CLAUDE.md).
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Tests, Typecheck, Guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5 # verified in spike 2 (ADR 0001)
+
+      # Lockfile must match package.json: no unreviewed or hallucinated packages.
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      # Includes the repo guard over all tracked files (scripts/guard.test.ts).
+      - name: Tests
+        run: bun test
+
+      # Same rules over every commit of the PR, so a secret added and deleted
+      # again inside the PR is caught, and every author uses the noreply address.
+      - name: Guard every PR commit
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bun scripts/guard.ts --commits "$BASE_SHA..$HEAD_SHA"
+
+  pr-rules:
+    name: PR rules
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
+      # Branch <issue>-<short-title>, "Closes #<n>", done/open/next in the
+      # description, status doc 11 never changed in a PR branch.
+      - name: PR rules
+        run: bun scripts/pr-check.ts

@@ -16,7 +16,7 @@ eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handove
 - Mit echtem Claude Code gegen das Live-Relay geprüft: Agent erscheint in unter 2 s, Zusammenfassung pro Lauf,
   3× derselbe Fehler löst eine Warnung aus, Outbox liefert nach Ausfall vollständig.
 - Fehlererkennung mit Claude Code 2.1.351 geprüft (#3): Fehler im Subagenten fehlten, Stop-Hook nach `/compact` falsch; beides behoben (#29, ADR 0002, Nachtrag D4).
-- Dashboard-Fehler #10–#15 und neues Design (#9) sind live; Connector-Fixes #3, #7, #8 gemergt, bei Kevin neu installiert und geprüft (20.12.2026).
+- Dashboard-Fehler #10–#15 sind live; Connector-Fixes #3, #7, #8 gemergt, bei Kevin neu installiert und geprüft (20.12.2026). Vom neuen Design (#5) gibt es bisher nur das Mockup in `docs/design/` (PR #9), noch keinen Code.
 - Agenten-Regeln im Team-Repo (#2, `CLAUDE.md` „Team dashboard“). Connector als feste Version (#4, ADR 0003): erste Version `connector-v0.1.0` auf `main`.
 - Noch nicht geprüft: 80 % automatische Issue-Zuordnung, Messung und Befragung. Das geht nur im Probelauf.
 
@@ -34,7 +34,8 @@ Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 | Issue | Inhalt | Zuständig | Hinweis |
 | --- | --- | --- | --- |
 | #6 | Rechner mit dem Dashboard verbinden | Kevin | Zuerst, angeheftet. Eingerichtet unter Windows 11; offen: senden die Hooks dort Events? Vorher `git pull` und einmal `bun <klon>/agent/src/cli.ts install` (#8, ADR 0003; `amp.cmd` unter Windows ungeprüft) |
-| #5 | Dashboard-Design | Kevin | Design aus PR #9 ist live; offen sind Kevins Entscheidungen (unten) |
+| #5 | Dashboard-Design | Kevin | Mockup in `docs/design/` (PR #9). Nur das Aussehen der vorhandenen Ansichten, Schriften selbst ausliefern; Einstiegsseite später (Kevin, 20.12.2026) |
+| #33 | Issue-Ansicht und Agent-Detail | Kevin | Nach #5; Kevin entscheidet, ob vor oder nach dem Probelauf |
 
 Im Probelauf beobachten: Legen Agenten den Issue-Branch an (#2, Regel nach Test 1 von 2 geschärft; Branch pro Sitzung im Dashboard)?
 
@@ -46,7 +47,6 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - Endgültiges Team-Repo festlegen.
 - Zeitbudget für den Probelauf.
 - Entscheidet Katrin bei ADRs mit? Bis dahin entscheidet Kevin.
-- #5: Gehören Einstiegsseite vor dem Login, Issue-Ansicht und Agent-Detail zu #5 oder in eigene Issues? Schriften selbst ausliefern oder Systemschriften?
 
 ## Bekannte Stolpersteine (geprüft mit Claude Code 2.1.346 bis 2.1.353)
 

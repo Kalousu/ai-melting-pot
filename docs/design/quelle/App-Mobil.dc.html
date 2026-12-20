@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Übersicht mobil · Team-Dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#07080d}
+a{color:#b3a8ff}a:hover{color:#ddd8ff}
+.app{font-family:"Hanken Grotesk","Segoe UI",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-variant-ligatures:none}
+.glass{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.085);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 18px 50px -24px rgba(0,0,0,.7);-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 32%);pointer-events:none}
+.nav{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:12px;color:#b4b8cc;text-decoration:none;font-size:15px;transition:background .2s ease,color .2s ease}
+.nav:hover{background:rgba(255,255,255,.06);color:#ffffff}
+.nav-on{color:#ffffff;background:linear-gradient(180deg,rgba(111,90,255,.32),rgba(79,53,239,.18));box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 1px rgba(124,104,255,.38)}
+.nav-on:hover{color:#ffffff;background:linear-gradient(180deg,rgba(111,90,255,.38),rgba(79,53,239,.22))}
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:11px;font:600 14.5px "Hanken Grotesk","Segoe UI",sans-serif;text-decoration:none;cursor:pointer;transition:background .2s ease,box-shadow .2s ease}
+.btn-glass{color:#eef0f7;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.btn-glass:hover{color:#ffffff;background:rgba(255,255,255,.11)}
+.btn:focus-visible,.nav:focus-visible,.tlink:focus-visible,.chk input:focus-visible{outline:2px solid #b3a8ff;outline-offset:3px}
+.tlink{color:#b3a8ff;text-decoration:none}
+.tlink:hover{color:#ddd8ff;text-decoration:underline}
+.card{transition:border-color .25s ease}
+.card:hover{border-color:rgba(255,255,255,.16)}
+.row-hover{transition:background .2s ease}
+.row-hover:hover{background:rgba(255,255,255,.035)}
+.chk{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:14.5px;color:#b4b8cc;cursor:pointer}
+.chk input{width:18px;height:18px;margin:0;accent-color:#4f35ef;cursor:pointer}
+@keyframes breathe{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
+@keyframes alertGlow{0%{box-shadow:0 0 0 0 rgba(255,180,249,0)}35%{box-shadow:0 0 0 4px rgba(255,180,249,.14),0 0 40px rgba(255,180,249,.20)}100%{box-shadow:0 0 0 0 rgba(255,180,249,0)}}
+@keyframes slideIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#82fcc4;box-shadow:0 0 12px rgba(130,252,196,.8);animation:breathe 2.8s ease-in-out infinite}
+.alert-once{animation:alertGlow 2.6s ease-out .8s 2}
+.slide-in{animation:slideIn .6s cubic-bezier(.2,.7,.2,1) 1.2s both}
+.still *{animation:none !important;transition:none !important}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:52px;border-radius:12px;color:#9aa0bd;text-decoration:none;font-size:12px;font-weight:500}
+.tab:hover{color:#eef0f7;background:rgba(255,255,255,.05)}
+.tab-on,.tab-on:hover{color:#ffffff;background:linear-gradient(180deg,rgba(111,90,255,.30),rgba(79,53,239,.14));box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.tab:focus-visible{outline:2px solid #b3a8ff;outline-offset:2px}
+</style>
+</helmet>
+<div class="app {{motionClass}}" style="position: relative; width: 390px; min-height: 1670px; box-sizing: border-box; background: #07080d; color: #eef0f7; overflow: hidden; display: flex; flex-direction: column">
+  <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; background: radial-gradient(420px 320px at 0% 0%, rgba(79,53,239,.26), rgba(79,53,239,0) 70%)"></div>
+  <svg aria-hidden="true" width="390" height="180" viewBox="0 0 390 180" style="position: absolute; right: 0; top: 0; pointer-events: none; opacity: 0.55">
+    <path d="M 0 170 C 120 150, 240 90, 390 10" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1" fill="none"></path>
+    <path d="M 0 178 C 130 160, 260 110, 390 40" stroke="#82fcc4" stroke-opacity="0.22" stroke-width="1" fill="none"></path>
+  </svg>
+
+  <header style="position: relative; display: flex; align-items: center; gap: 10px; padding: 18px 16px 0">
+    <a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: #eef0f7; text-decoration: none">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><radialGradient id="orbAm" cx="34%" cy="28%" r="78%"><stop offset="0" stop-color="#9483ff"></stop><stop offset="0.6" stop-color="#4f35ef"></stop><stop offset="1" stop-color="#2c1aa8"></stop></radialGradient></defs><circle cx="16" cy="16" r="15" fill="url(#orbAm)"></circle><path d="M6.5 18.5c3.2-1.8 5.8 1.6 9.5 0s6.3-1.8 9.5 0" stroke="#82fcc4" stroke-width="2" fill="none" stroke-linecap="round"></path><ellipse cx="12.5" cy="9" rx="6.5" ry="3.2" fill="#ffffff" opacity="0.38"></ellipse></svg>
+      <span style="font-weight: 600; font-size: 15px">shop</span>
+    </a>
+    <span class="mono" style="margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: #82fcc4; padding: 0 12px; min-height: 32px; border-radius: 999px; background: rgba(130,252,196,.07); border: 1px solid rgba(130,252,196,.22)"><span class="live"></span>live</span>
+  </header>
+
+  <main style="position: relative; flex: 1; display: flex; flex-direction: column; gap: 22px; padding: 18px 16px 28px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <h1 style="margin: 0; font-size: 28px; line-height: 1.1; font-weight: 400; letter-spacing: -0.02em">Übersicht</h1>
+      <p style="margin: 0; font-size: 14px; color: #9aa0bd">Zuletzt hier vor 3 h · 14 neue Ereignisse</p>
+    </div>
+
+    <section aria-labelledby="m-att" class="alert-once" style="border-radius: 18px; padding: 16px; background: linear-gradient(180deg, rgba(255,180,249,.11), rgba(255,180,249,.035)); border: 1px solid rgba(255,180,249,.32); box-shadow: inset 0 1px 0 rgba(255,255,255,.10); display: flex; flex-direction: column; gap: 10px">
+      <h2 id="m-att" style="margin: 0; display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #ffb4f9"><span aria-hidden="true" style="width: 8px; height: 8px; background: #ffb4f9; transform: rotate(45deg); box-shadow: 0 0 12px rgba(255,180,249,.8)"></span>Braucht Aufmerksamkeit · 1</h2>
+      <p style="margin: 0; display: flex; align-items: baseline; gap: 10px"><span style="font-size: 17px; font-weight: 600">Ben</span><span class="mono" style="font-size: 12.5px; color: #b4b8cc">ben-main</span><span style="margin-left: auto; font-size: 13px; color: #b4b8cc">seit 4 min</span></p>
+      <p style="margin: 0; font-size: 15px">#51 Warenkorb-API</p>
+      <p style="margin: 0; font-size: 15px; font-weight: 600; color: #ffb4f9">3× derselbe Fehler (Bash)</p>
+      <p class="mono" style="margin: 0; font-size: 12px; color: #b4b8cc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">expected 200, received 500 · cart.test.ts</p>
+      <a class="btn btn-glass" href="App-Agent.dc.html" style="margin-top: 4px">Details ansehen</a>
+    </section>
+
+    <section aria-labelledby="m-neu" style="display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <h2 id="m-neu" style="margin: 0 auto 0 0; font-size: 17px; font-weight: 500">Neu seit deinem Besuch</h2>
+        <button class="btn btn-glass" type="button" style="padding: 0 12px; font-size: 13.5px">Alles gesehen</button>
+      </div>
+      <label class="chk"><input type="checkbox" checked="{{onlyMine}}" onChange="{{toggleMine}}">nur meine Issues</label>
+
+      <article class="glass" style="border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; border-color: rgba(255,180,249,.26)">
+        <header style="display: flex; align-items: baseline; gap: 10px"><a class="tlink" href="App-Issue.dc.html" style="font-size: 16px; font-weight: 600; color: #eef0f7">#51</a><span style="font-size: 16px">Warenkorb-API</span><span style="margin-left: auto; font-size: 13px; color: #9aa0bd">Ben</span></header>
+        <p style="margin: 0; display: flex; align-items: center; gap: 9px; font-size: 14px; color: #ffb4f9"><span aria-hidden="true" style="flex: none; width: 7px; height: 7px; background: #ffb4f9; transform: rotate(45deg)"></span>Warnung: 3× derselbe Fehler</p>
+        <p style="margin: 0; font-size: 13.5px; line-height: 1.5; color: #b4b8cc">12 Werkzeugaufrufe, 4 fehlgeschlagen · 2 Dateien geändert</p>
+      </article>
+
+      <article class="glass" style="border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+        <header style="display: flex; align-items: baseline; gap: 10px"><a class="tlink" href="App-Issue.dc.html" style="font-size: 16px; font-weight: 600; color: #eef0f7">#42</a><span style="font-size: 16px">Login mit GitHub</span><span style="margin-left: auto; font-size: 13px; color: #9aa0bd">Anna</span></header>
+        <div style="border-radius: 12px; padding: 12px 14px; background: rgba(0,0,0,.22); border: 1px solid rgba(255,255,255,.07); display: flex; flex-direction: column; gap: 10px">
+          <p class="mono" style="margin: 0; font-size: 11.5px; color: #9aa0bd">Zusammenfassung · anna-main · vor 1 h</p>
+          <dl style="margin: 0; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; flex-direction: column; gap: 2px"><dt style="font-size: 12px; font-weight: 600; color: #82fcc4">Erledigt</dt><dd style="margin: 0; font-size: 14px; line-height: 1.45">GitHub-OAuth eingebaut, Session-Cookie gesetzt</dd></div>
+            <div style="display: flex; flex-direction: column; gap: 2px"><dt style="font-size: 12px; font-weight: 600; color: #b4b8cc">Offen</dt><dd style="margin: 0; font-size: 14px; line-height: 1.45">Logout fehlt noch</dd></div>
+            <div style="display: flex; flex-direction: column; gap: 2px"><dt style="font-size: 12px; font-weight: 600; color: #b3a8ff">Nächster Schritt</dt><dd style="margin: 0; font-size: 14px; line-height: 1.45">Logout und Tests</dd></div>
+          </dl>
+        </div>
+        <p style="margin: 0; font-size: 13.5px; color: #b4b8cc">14 Werkzeugaufrufe · 3 Dateien geändert</p>
+      </article>
+
+      <sc-if value="{{showAll}}" hint-placeholder-val="{{ false }}">
+        <article class="glass" style="border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+          <header style="display: flex; align-items: baseline; gap: 10px"><a class="tlink" href="App-Issue.dc.html" style="font-size: 16px; font-weight: 600; color: #eef0f7">#60</a><span style="font-size: 16px">Checkout-Seite</span><span style="margin-left: auto; font-size: 13px; color: #9aa0bd">Dana</span></header>
+          <p style="margin: 0; font-size: 14px">PR #61 geöffnet <span style="color: #9aa0bd">· vor 12 min</span></p>
+        </article>
+      </sc-if>
+      <button class="btn btn-glass" type="button" onClick="{{toggleMine}}" style="align-self: flex-start">{{moreLabel}}</button>
+    </section>
+
+    <section aria-labelledby="m-wer" class="glass" style="border-radius: 18px; padding: 14px 4px 4px; display: flex; flex-direction: column">
+      <h2 id="m-wer" style="margin: 0 12px 6px; font-size: 16px; font-weight: 500">Wer arbeitet woran</h2>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+        <li style="padding: 11px 12px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid rgba(255,255,255,.06)">
+          <div style="display: flex; align-items: center; gap: 9px"><span style="font-size: 15px; font-weight: 600">Ben</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #ffb4f9"><span aria-hidden="true" style="width: 7px; height: 7px; background: #ffb4f9; transform: rotate(45deg)"></span>braucht Hilfe</span><span style="margin-left: auto; font-size: 12.5px; color: #9aa0bd">40 min</span></div>
+          <div style="font-size: 14px">#51 Warenkorb-API</div>
+        </li>
+        <li style="padding: 11px 12px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid rgba(255,255,255,.06)">
+          <div style="display: flex; align-items: center; gap: 9px"><span style="font-size: 15px; font-weight: 600">Anna <span style="font-weight: 400; color: #9aa0bd">(du)</span></span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #82fcc4"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #82fcc4"></span>läuft</span><span style="margin-left: auto; font-size: 12.5px; color: #9aa0bd">35 min</span></div>
+          <div style="font-size: 14px">#42 Login mit GitHub</div>
+        </li>
+        <li style="padding: 11px 12px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid rgba(255,255,255,.06)">
+          <div style="display: flex; align-items: center; gap: 9px"><span style="font-size: 15px; font-weight: 600">Cem</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #82fcc4"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #82fcc4"></span>läuft</span><span style="margin-left: auto; font-size: 12.5px; color: #9aa0bd">20 min</span></div>
+          <div style="font-size: 14px; color: #b4b8cc">ohne Issue</div>
+        </li>
+        <li style="padding: 11px 12px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid rgba(255,255,255,.06)">
+          <div style="display: flex; align-items: center; gap: 9px"><span style="font-size: 15px; font-weight: 600">Emil</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #82fcc4"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #82fcc4"></span>läuft</span><span style="margin-left: auto; font-size: 12.5px; color: #9aa0bd">6 min</span></div>
+          <div style="font-size: 14px">#63 Bestellbestätigung per Mail</div>
+        </li>
+        <li style="padding: 11px 12px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid rgba(255,255,255,.06)">
+          <div style="display: flex; align-items: center; gap: 9px"><span style="font-size: 15px; font-weight: 600">Gero</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #b4b8cc"><span aria-hidden="true" style="width: 7px; height: 7px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #b4b8cc"></span>wartet</span><span style="margin-left: auto; font-size: 12.5px; color: #9aa0bd">1 h</span></div>
+          <div style="font-size: 14px">#58 Rabattcodes</div>
+        </li>
+        <li style="padding: 11px 12px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid rgba(255,255,255,.06)">
+          <div style="display: flex; align-items: center; gap: 9px"><span style="font-size: 15px; font-weight: 600">Dana</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #b4b8cc"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 2px; background: #4f35ef; box-shadow: 0 0 0 1px rgba(179,168,255,.6)"></span>GitHub</span><span style="margin-left: auto; font-size: 12.5px; color: #9aa0bd">vor 12 min</span></div>
+          <div style="font-size: 14px">PR #61 · #60 Checkout-Seite</div>
+        </li>
+        <li style="padding: 11px 12px; display: flex; flex-direction: column; gap: 3px; border-top: 1px solid rgba(255,255,255,.06)">
+          <div style="display: flex; align-items: center; gap: 9px"><span style="font-size: 15px; font-weight: 600">Hanna</span><span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #b4b8cc"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 2px; background: #4f35ef; box-shadow: 0 0 0 1px rgba(179,168,255,.6)"></span>GitHub</span><span style="margin-left: auto; font-size: 12.5px; color: #9aa0bd">vor 2 h</span></div>
+          <div style="font-size: 14px">#66 Produktbilder lazy laden</div>
+        </li>
+        <li style="padding: 11px 12px; display: flex; align-items: center; gap: 9px; border-top: 1px solid rgba(255,255,255,.06)">
+          <span style="font-size: 15px; font-weight: 600">Fiona</span><span style="font-size: 13.5px; color: #9aa0bd">gerade nichts sichtbar</span>
+        </li>
+      </ul>
+    </section>
+  </main>
+
+  <nav aria-label="Ansichten" style="position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 8px 14px; background: rgba(10,11,18,.82); -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); border-top: 1px solid rgba(255,255,255,.09)">
+    <a class="tab tab-on" href="App-Mobil.dc.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l2.5-6 3 12 2.5-6h4"></path></svg>Übersicht</a>
+    <a class="tab" href="App-Issue.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"></circle></svg>Issues</a>
+    <a class="tab" href="App-Protokoll.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"></path></svg>Protokoll</a>
+    <a class="tab" href="App-Verbinden.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l6-6M10.5 6.5l1-1a4 4 0 0 1 5.7 5.7l-1 1M13.5 17.5l-1 1a4 4 0 0 1-5.7-5.7l1-1"></path></svg>Verbinden</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"motion": {"editor": "boolean", "default": true, "section": "Bewegung"}, "$preview": {"width": 390, "height": 1670}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { onlyMine: true };
+  }
+  renderVals() {
+    const onlyMine = this.state.onlyMine;
+    return {
+      motionClass: (this.props.motion ?? true) ? '' : 'still',
+      onlyMine: onlyMine,
+      showAll: !onlyMine,
+      moreLabel: onlyMine ? '1 weiteres Issue mit Neuigkeiten' : 'Nur meine Issues zeigen',
+      toggleMine: () => this.setState({ onlyMine: !this.state.onlyMine })
+    };
+  }
+}
+</script>
+</body>
+</html>

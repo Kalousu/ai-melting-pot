@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Zustände · Team-Dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#07080d}
+a{color:#b3a8ff}a:hover{color:#ddd8ff}
+.app{font-family:"Hanken Grotesk","Segoe UI",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-variant-ligatures:none}
+.glass{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.085);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 18px 50px -24px rgba(0,0,0,.7);-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 32%);pointer-events:none}
+.nav{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:12px;color:#b4b8cc;text-decoration:none;font-size:15px;transition:background .2s ease,color .2s ease}
+.nav:hover{background:rgba(255,255,255,.06);color:#ffffff}
+.nav-on{color:#ffffff;background:linear-gradient(180deg,rgba(111,90,255,.32),rgba(79,53,239,.18));box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 1px rgba(124,104,255,.38)}
+.nav-on:hover{color:#ffffff;background:linear-gradient(180deg,rgba(111,90,255,.38),rgba(79,53,239,.22))}
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:11px;font:600 14.5px "Hanken Grotesk","Segoe UI",sans-serif;text-decoration:none;cursor:pointer;transition:background .2s ease,box-shadow .2s ease}
+.btn-glass{color:#eef0f7;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.btn-glass:hover{color:#ffffff;background:rgba(255,255,255,.11)}
+.btn:focus-visible,.nav:focus-visible,.tlink:focus-visible,.chk input:focus-visible{outline:2px solid #b3a8ff;outline-offset:3px}
+.tlink{color:#b3a8ff;text-decoration:none}
+.tlink:hover{color:#ddd8ff;text-decoration:underline}
+.card{transition:border-color .25s ease}
+.card:hover{border-color:rgba(255,255,255,.16)}
+.row-hover{transition:background .2s ease}
+.row-hover:hover{background:rgba(255,255,255,.035)}
+.chk{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:14.5px;color:#b4b8cc;cursor:pointer}
+.chk input{width:18px;height:18px;margin:0;accent-color:#4f35ef;cursor:pointer}
+@keyframes breathe{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
+@keyframes alertGlow{0%{box-shadow:0 0 0 0 rgba(255,180,249,0)}35%{box-shadow:0 0 0 4px rgba(255,180,249,.14),0 0 40px rgba(255,180,249,.20)}100%{box-shadow:0 0 0 0 rgba(255,180,249,0)}}
+@keyframes slideIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#82fcc4;box-shadow:0 0 12px rgba(130,252,196,.8);animation:breathe 2.8s ease-in-out infinite}
+.alert-once{animation:alertGlow 2.6s ease-out .8s 2}
+.slide-in{animation:slideIn .6s cubic-bezier(.2,.7,.2,1) 1.2s both}
+.still *{animation:none !important;transition:none !important}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+.btn-ind{color:#ffffff;border:0;background:linear-gradient(180deg,#6d57ff 0%,#4f35ef 55%,#4329dc 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 0 0 1px rgba(124,104,255,.55),0 10px 26px -10px rgba(79,53,239,.85)}
+.btn-ind:hover{color:#ffffff}
+.fld{min-height:44px;box-sizing:border-box;padding:0 12px;border-radius:11px;background:rgba(0,0,0,.30);border:1px solid rgba(255,255,255,.14);color:#eef0f7;font-size:14px;outline:0}
+.fld:focus{border-color:rgba(143,123,255,.8);box-shadow:0 0 0 3px rgba(79,53,239,.35)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shimmer{from{background-position:-300px 0}to{background-position:300px 0}}
+@keyframes dot{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.spin{flex:none;width:20px;height:20px;box-sizing:border-box;border-radius:50%;border:2px solid rgba(255,255,255,.14);border-top-color:#8f7bff;animation:spin 1s linear infinite}
+.sk{border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.05) 0,rgba(255,255,255,.11) 50%,rgba(255,255,255,.05) 100%);background-size:600px 100%;animation:shimmer 1.6s ease-in-out infinite}
+.dots{display:inline-flex;gap:4px}
+.dots i{width:5px;height:5px;border-radius:50%;background:#b3a8ff;animation:dot 1.4s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.2s}
+.dots i:nth-child(3){animation-delay:.4s}
+</style>
+</helmet>
+<div class="app {{motionClass}}" style="position: relative; width: 1440px; min-height: 960px; box-sizing: border-box; padding: 56px 64px 64px; background: #07080d; color: #eef0f7; overflow: hidden">
+  <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none; background: radial-gradient(900px 520px at 10% -10%, rgba(79,53,239,.18), rgba(79,53,239,0) 70%)"></div>
+  <div style="position: relative; display: flex; flex-direction: column; gap: 40px">
+    <header style="display: flex; flex-direction: column; gap: 10px">
+      <h1 style="margin: 0; font-size: 34px; font-weight: 300; letter-spacing: -0.02em">Zustände</h1>
+      <p style="margin: 0; max-width: 760px; font-size: 16px; line-height: 1.55; color: #b4b8cc">Was das Dashboard zeigt, wenn etwas fehlt, lädt oder abbricht. Alle sechs Fälle gibt es im heutigen Code schon, sie bekommen nur ein eigenes Aussehen.</p>
+    </header>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 28px">
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+        <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Issue zuordnen · aus Cems Sicht</figcaption>
+        <div class="glass" style="border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; min-height: 300px; box-sizing: border-box">
+          <div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 15px; font-weight: 600">Cem <span style="font-weight: 400; color: #9aa0bd">(du)</span></span><span style="display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: #82fcc4"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #82fcc4"></span>läuft</span></div>
+          <p class="mono" style="margin: 0; font-size: 12.5px; color: #9aa0bd">cem-main · ohne Issue · search-speedup</p>
+          <div role="group" aria-label="Issue zuordnen" style="display: flex; flex-direction: column; gap: 10px; margin-top: 4px">
+            <label for="iss" style="font-size: 14px; color: #b4b8cc">Issue-Nummer</label>
+            <div style="display: flex; gap: 10px">
+              <input id="iss" class="mono fld" value="#57" style="width: 110px">
+              <button type="button" class="btn btn-ind">Zuordnen</button>
+              <button type="button" class="btn btn-glass">Abbrechen</button>
+            </div>
+          </div>
+          <p style="margin: auto 0 0; font-size: 13.5px; line-height: 1.5; color: #9aa0bd">Nur bei eigenen Sitzungen. Der Branch-Name enthält keine Nummer, deshalb fragt das Dashboard einmal nach.</p>
+        </div>
+      </figure>
+
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+        <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Verbindung unterbrochen</figcaption>
+        <div class="glass" style="border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 16px; min-height: 300px; box-sizing: border-box">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span style="font-size: 17px">Übersicht</span>
+            <span class="mono" style="margin-left: auto; display: inline-flex; align-items: center; gap: 10px; font-size: 12.5px; color: #b4b8cc; padding: 0 14px; min-height: 34px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.14)"><span aria-hidden="true" style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #b4b8cc"></span>offline</span>
+          </div>
+          <div role="status" style="border-radius: 14px; padding: 16px; background: rgba(79,53,239,.10); border: 1px solid rgba(124,104,255,.32); display: flex; gap: 14px; align-items: flex-start">
+            <span class="spin" aria-hidden="true"></span>
+            <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 15px">Verbindung zum Relay unterbrochen.</span><span style="font-size: 14px; color: #b4b8cc">Neuer Versuch in 8 s. Du siehst den Stand von 19:44.</span></div>
+          </div>
+          <p style="margin: auto 0 0; font-size: 13.5px; line-height: 1.5; color: #9aa0bd">Wartezeit verdoppelt sich bis 30 s. Die Agenten merken davon nichts, ihre Outbox puffert.</p>
+        </div>
+      </figure>
+
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+        <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Nichts Neues</figcaption>
+        <div class="glass" style="border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 16px; min-height: 300px; box-sizing: border-box; justify-content: center">
+          <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26" fill="none" stroke="rgba(255,255,255,.14)"></circle><path d="M8 34c6-3 10 2 20 0s14-3 20 0" stroke="#82fcc4" stroke-width="1.6" fill="none" stroke-linecap="round"></path></svg>
+          <p style="margin: 0; font-size: 24px; font-weight: 300; letter-spacing: -0.01em">Nichts Neues in deinen Issues.</p>
+          <button type="button" class="btn btn-glass" style="align-self: flex-start">2 weitere Issues mit Neuigkeiten</button>
+        </div>
+      </figure>
+
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+        <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Laden</figcaption>
+        <div class="glass" role="status" aria-label="Lädt" style="border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; min-height: 300px; box-sizing: border-box">
+          <div class="sk" style="width: 46%; height: 14px"></div>
+          <div class="sk" style="width: 100%; height: 64px; border-radius: 14px"></div>
+          <div class="sk" style="width: 100%; height: 64px; border-radius: 14px"></div>
+          <div class="sk" style="width: 72%; height: 14px"></div>
+          <p style="margin: auto 0 0; font-size: 13.5px; color: #9aa0bd">Lädt die Ereignisse seit deinem letzten Besuch, höchstens 1.500.</p>
+        </div>
+      </figure>
+
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+        <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Zusammenfassung angefordert</figcaption>
+        <div class="glass" style="border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; min-height: 300px; box-sizing: border-box">
+          <div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 15px; font-weight: 600">Gero</span><span style="display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: #b4b8cc"><span aria-hidden="true" style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #b4b8cc"></span>wartet</span><span style="margin-left: auto; font-size: 13px; color: #9aa0bd">19:36</span></div>
+          <p style="margin: 0; font-size: 15px">#58 Rabattcodes</p>
+          <p style="margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: #b3a8ff"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>wollte aufhören, Zusammenfassung angefordert</p>
+          <p style="margin: auto 0 0; font-size: 13.5px; line-height: 1.5; color: #9aa0bd">Der Stop-Hook lässt den Agenten einmal weiterlaufen, bis er seine Zusammenfassung meldet. Kein Fehler, kein Handlungsbedarf.</p>
+        </div>
+      </figure>
+
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px">
+        <figcaption class="mono" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #9aa0bd">Noch niemand freigeschaltet</figcaption>
+        <div class="glass" style="border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; min-height: 300px; box-sizing: border-box; justify-content: center">
+          <p style="margin: 0; font-size: 17px; font-weight: 500">Wer arbeitet woran</p>
+          <p style="margin: 0; font-size: 24px; font-weight: 300; letter-spacing: -0.01em; color: #b4b8cc">Noch niemand freigeschaltet.</p>
+          <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #9aa0bd">Sobald Personen auf dem Relay angelegt sind, erscheinen sie hier, auch ohne Agent über ihre GitHub-Aktivität.</p>
+        </div>
+      </figure>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"motion": {"editor": "boolean", "default": true, "section": "Bewegung"}, "$preview": {"width": 1440, "height": 960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      motionClass: (this.props.motion ?? true) ? '' : 'still'
+    };
+  }
+}
+</script>
+</body>
+</html>

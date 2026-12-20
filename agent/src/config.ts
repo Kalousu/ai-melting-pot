@@ -12,6 +12,8 @@ export const ConfigSchema = z.object({
   disconnected: z.boolean().default(false),
   /** Require a run summary before stopping (E14). */
   require_summary: z.boolean().default(true),
+  /** Installed release that hooks, MCP server and `amp` run (ADR 0003). */
+  connector: z.object({ version: z.string(), path: z.string(), source: z.string().optional() }).optional(),
 });
 export type Config = z.infer<typeof ConfigSchema>;
 

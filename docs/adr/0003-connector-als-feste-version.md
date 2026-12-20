@@ -1,6 +1,6 @@
 # ADR 0003 – Connector als feste Version
 
-- **Status:** Vorgeschlagen, Kevin entscheidet (#4). Noch nichts gebaut.
+- **Status:** Angenommen (Kevin, 20.12.2026): Variante B, Tags `connector-v<x.y.z>`, mit Befehl `amp`, ohne Version im Dashboard. Umgesetzt in #4.
 - **Datum:** 20.12.2026
 - **Phase:** 1 (vor dem Probelauf)
 - **Betrifft:** 04_Architektur, Abschnitt Sicherheit („Keine Updates vom Server – Connector als Paket mit fester Version installieren“); A4 (Einrichtung in unter einer Minute); E2, E3
@@ -33,7 +33,7 @@ Gemessen (Bun 1.4.5, Linux, 30 Aufrufe von `hook` ohne Konfiguration, also reine
 | B (`bun amp.js`) | 70 ms |
 | C (Programmdatei) | 65 ms |
 
-## Empfehlung: Variante B, lokal aus einem Tag gebaut
+## Entscheidung: Variante B, lokal aus einem Tag gebaut
 
 1. Versionen sind Git-Tags auf `main` (`connector-v0.1.0` …). Die Versionsnummer wird beim Bündeln eingebaut (`--define`).
 2. `install` bündelt aus dem eigenen Klon, kopiert nach `~/.local/share/amp/<version>/amp.js` und trägt Hooks und MCP-Server mit diesem Pfad ein. Eine Datei, die schon in diesem Ordner liegt, wird nie überschrieben.
@@ -53,11 +53,43 @@ Gemessen (Bun 1.4.5, Linux, 30 Aufrufe von `hook` ohne Konfiguration, also reine
 
 - Der Branch-Wechsel im Klon betrifft die eigenen Hooks nicht mehr. Wer am Connector selbst arbeitet, testet weiter mit `bun agent/src/cli.ts` direkt oder über `AMP_HOME`.
 - Nach einem Merge am Connector muss jede Person bewusst aktualisieren. Wer das vergisst, läuft auf dem alten Stand.
-  - Möglich, nicht Teil dieses ADR: Das Ereignis `session.started` meldet die Connector-Version, das Dashboard zeigt veraltete Stände. Das ist eine Schemaänderung und braucht eine eigene Entscheidung.
-- Zu prüfen beim Bau: Startet der gebündelte MCP-Server unter Linux, macOS und Windows? Funktioniert `mcp` aus der gebündelten Datei mit Claude Code?
+  - Eine Anzeige veralteter Stände im Dashboard hat Kevin abgelehnt (keine Schemaänderung); `amp status` zeigt die Version.
+- Zu prüfen beim Bau: Startet der gebündelte MCP-Server unter Linux, macOS und Windows? Funktioniert `mcp` aus der gebündelten Datei mit Claude Code? (Linux: ja, siehe „Umsetzung“.)
 
-## Offene Punkte für Kevin
+## Entschieden (Kevin, 20.12.2026)
 
-1. Variante B annehmen, oder lieber A (ohne Bau-Schritt) oder C?
-2. Versionsschema: Tags `connector-v<x.y.z>` auf `main`, einverstanden?
-3. Soll das Dashboard die Connector-Version anzeigen (Schemaänderung, eigener Schritt)?
+1. Variante B.
+2. Versionen als Tags `connector-v<x.y.z>` auf `main`.
+3. **Keine** Connector-Version im Dashboard (keine Schemaänderung). Die Version zeigt `amp status`.
+4. **Neu:** `install` legt einen Befehl `amp` an.
+
+## Umsetzung (#4)
+
+- **Bauen aus dem Tag, nicht aus dem Checkout:** `install` liest den Tag über einen eigenen Git-Index in einen
+  temporären Ordner (`read-tree` + `checkout-index`) und bündelt von dort. Index, Arbeitsverzeichnis und Branch des
+  Klons bleiben unberührt; welcher Branch ausgecheckt ist, spielt keine Rolle. Pakete kommen aus `node_modules` des
+  Klons (`bun install` nach `git pull`). Dauer: rund 0,1 s.
+- **Ordner pro Version:** `~/.local/share/amp/<version>/amp.js` (Windows: `%LOCALAPPDATA%\amp\<version>\`).
+  Ein vorhandener Release-Ordner wird nie überschrieben; geschrieben wird atomar.
+- **Die Version trägt sich selbst ein:** Nach dem Bauen startet `install` die neue Datei mit `install --register`.
+  So stammen Hook-Liste und Hook-Code immer aus derselben Version. Den Token bekommt sie über die Umgebung.
+- **Befehl `amp`:** ein zweizeiliges Startskript in `~/.local/bin/amp` (Windows: `%LOCALAPPDATA%\amp\bin\amp.cmd`),
+  das die installierte Version startet. Ein fremdes `amp` wird nie ersetzt; `uninstall` entfernt nur unser eigenes.
+- **Aktualisieren:** `git pull` im Klon, dann `amp install`. Der Connector merkt sich dafür den Klon (`connector.source`
+  in `config.json`). Gespeicherter Token und Repos bleiben; einen neuen Token gibt es mit `--new-token`.
+  Nur die erste Installation trägt das aktuelle Repo ein, spätere nur mit `--project` (kein versehentliches Teilen).
+- **Entwicklung:** `install --dev` bündelt den Checkout als `dev-<commit>[-dirty]` (wird jedes Mal neu gebaut).
+- **Status:** `amp status` zeigt Version, Pfad und Befehl; Hooks, die noch auf `agent/src/cli.ts` zeigen, meldet es
+  als „run from your clone … run install again“. `install` ersetzt sie.
+
+**Geprüft (20.12.2026, Linux, Bun 1.4.5, Claude Code 2.1.353):**
+- Tests: Bau aus dem Tag ohne Änderungen nach dem Tag, kein Überschreiben, unbekannte Version, fehlender Tag;
+  kompletter Ablauf mit `install` aus dem Klon, danach ein Branch-Wechsel mit kaputtem `cli.ts`: der Hook-Befehl
+  aus `settings.json` liefert weiter an das Relay; `amp status` und ein zweites `amp install` über den Befehl `amp`.
+- Echter Lauf mit Claude Code gegen ein lokales Relay, nur mit den Hooks und dem MCP-Server aus `amp.js`:
+  Sitzung, Werkzeuge und ein Bash-Fehler je einmal gemeldet, Zusammenfassung verlangt und über den gebündelten
+  MCP-Server veröffentlicht, Sitzungsende gemeldet.
+- **Nicht geprüft:** macOS und Windows (Startskript `amp.cmd`, Pfade unter `%LOCALAPPDATA%`).
+
+**Erster Tag:** Nach dem Merge setzt Kevin `connector-v0.1.0` auf `main`. Bis dahin meldet `install` „no release
+tag“; danach installiert jede Person einmal mit dem vollen Aufruf aus der README neu.

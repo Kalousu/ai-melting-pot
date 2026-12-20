@@ -17,6 +17,7 @@ eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handove
   3× derselbe Fehler löst eine Warnung aus, Outbox liefert nach Ausfall vollständig.
 - Fehlererkennung mit Claude Code 2.1.351 geprüft (#3): Fehler im Subagenten fehlten, Stop-Hook nach `/compact` falsch; beides behoben (#29, ADR 0002, Nachtrag D4).
 - Dashboard-Fehler #10–#15 und neues Design (#9) sind live; Connector-Fixes #3, #7, #8 gemergt, bei Kevin neu installiert und geprüft (20.12.2026).
+- Agenten-Regeln im Team-Repo (#2, `CLAUDE.md` „Team dashboard“). Connector als feste Version (#4, ADR 0003): erste Version `connector-v0.1.0` auf `main`.
 - Noch nicht geprüft: 80 % automatische Issue-Zuordnung, Messung und Befragung. Das geht nur im Probelauf.
 
 ## Personen und Rollen
@@ -32,10 +33,10 @@ Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 
 | Issue | Inhalt | Zuständig | Hinweis |
 | --- | --- | --- | --- |
-| #6 | Rechner mit dem Dashboard verbinden | Kevin | Zuerst, angeheftet. Eingerichtet unter Windows 11; offen: senden die Hooks dort Events? Vorher `git pull` und `install` neu (#8) |
-| #2 | Agenten-Regeln ins Team-Repo | Kevin | PR #27 bereit; Branch-Regel nach Test (1 von 2) geschärft, im Probelauf beobachten (Branch pro Sitzung im Dashboard) |
-| #4 | Connector als feste Version | Kevin | ADR 0003 als Vorschlag in PR #27; gebaut wird nach Kevins Entscheidung |
+| #6 | Rechner mit dem Dashboard verbinden | Kevin | Zuerst, angeheftet. Eingerichtet unter Windows 11; offen: senden die Hooks dort Events? Vorher `git pull` und einmal `bun <klon>/agent/src/cli.ts install` (#8, ADR 0003; `amp.cmd` unter Windows ungeprüft) |
 | #5 | Dashboard-Design | Kevin | Design aus PR #9 ist live; offen sind Kevins Entscheidungen (unten) |
+
+Im Probelauf beobachten: Legen Agenten den Issue-Branch an (#2, Regel nach Test 1 von 2 geschärft; Branch pro Sitzung im Dashboard)?
 
 Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. **Phase 2 erst danach.**
 
@@ -46,20 +47,19 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - Zeitbudget für den Probelauf.
 - Entscheidet Katrin bei ADRs mit? Bis dahin entscheidet Kevin.
 - #5: Gehören Einstiegsseite vor dem Login, Issue-Ansicht und Agent-Detail zu #5 oder in eigene Issues? Schriften selbst ausliefern oder Systemschriften?
-- ADR 0003 (#4): Variante, Tag-Schema, Connector-Version im Dashboard.
 
-## Bekannte Stolpersteine (geprüft mit Claude Code 2.1.346 bzw. 2.1.351)
+## Bekannte Stolpersteine (geprüft mit Claude Code 2.1.346 bis 2.1.353)
 
 - Neue Hooks in den Benutzer-Einstellungen wirken sofort, ein neu registrierter MCP-Server erst in **neuen** Sitzungen.
-- Hooks und MCP-Server laufen mit dem Code, der im eigenen Klon gerade ausgecheckt ist, auch auf Feature-Branches (bis ADR 0003 umgesetzt ist).
+- Hooks und MCP-Server laufen aus einer festen Version (`~/.local/share/amp/<version>/amp.js`, ADR 0003). Wer noch von vor `connector-v0.1.0` installiert hat, läuft mit dem Code des gerade ausgecheckten Branches; `amp status` meldet dann „run from your clone“ → einmal `bun <klon>/agent/src/cli.ts install`.
 - MCP-Werkzeuge werden verzögert geladen; der Agent sucht sie zuerst per ToolSearch.
 - `publish_summary` gibt es nur in Repos, die bei `install` eingetragen wurden (ADR 0002, D18).
 - `main` nimmt keine direkten Pushes an. Offene PRs müssen nach einem Merge nicht aktualisiert werden; Merge Queue gibt es erst, wenn das Repo einer Organisation gehört. Schlägt die CI nach einem Merge auf `main` fehl, zuerst reparieren.
 - Guard vor jedem Commit einmal pro Klon einschalten: `git config core.hooksPath .githooks`.
 - Bun liegt in `~/.bun/bin`; falls `bun` fehlt: `export PATH="$HOME/.bun/bin:$PATH"`.
 - Connector bisher nur unter Linux voll geprüft; unter Windows offen (#6).
-- Connector-Befehle laufen als `bun <pfad-zum-klon>/agent/src/cli.ts <befehl>`; `amp` gibt es nur als eigenen Alias. `install` allein ist ein Linux-Systembefehl („missing file operand“).
-- Nach einem Connector-Update: `git pull` im Klon; zeigt `status` „hooks: incomplete“, `install` neu ausführen (fragt den Token neu ab).
+- Den Befehl `amp` legt `install` in `~/.local/bin` an (muss im PATH sein). `install` ohne `amp` davor ist ein Linux-Systembefehl („missing file operand“).
+- Aktualisieren nur über einen neuen Tag `connector-v<x.y.z>`: `git pull` im Klon, dann `amp install` (Token und Repos bleiben). Ein Merge allein ändert den laufenden Connector nicht.
 - Token nie in einen Chat kopieren; bei Versehen im Dashboard „Token ersetzen“.
 
 ## Übergaben
@@ -68,4 +68,4 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - 12.12.2026, Kevin hört für heute auf. Katrin arbeitet #6 → #2 → #3 → #4 → #5 ab; danach testen beide das Tool gemeinsam (Vorstufe zum Probelauf).
 - 14.12.2026, Katrin (von Kevin am 17.12. nachgetragen): #6 unter Windows eingerichtet, dabei #7 und #8 gemeldet; Design-Mockup für #5 als Draft-PR #9. #2–#4 noch nicht begonnen.
 - 17.12.2026, Katrin → Kevin: Kevin übernimmt alle offenen Phase-1-Issues; Dashboard-Fehler als #10–#15 angelegt.
-- 20.12.2026, Claude (autonom) → Kevin: PRs #28 (#11–#15) und #29 (#3, #7, #8) von Kevin gemergt, `amp-update` und `install` neu, verdeckte Token-Eingabe geprüft. PR #27 (#2, ADR 0003) wartet auf Kevins Entscheidungen.
+- 20.12.2026, Claude (autonom) → Kevin: PRs #28 (#11–#15) und #29 (#3, #7, #8) von Kevin gemergt, `amp-update` und `install` neu, verdeckte Token-Eingabe geprüft. Danach #27 (#2) und #31 (#4, ADR 0003 angenommen) gemergt, Tag `connector-v0.1.0` gesetzt.

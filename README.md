@@ -58,14 +58,20 @@ registriert den MCP-Server `amp` im Benutzer-Scope und speichert den Token in `~
 Der MCP-Server bietet `publish_summary` nur in den eingetragenen Team-Repos an; in allen anderen Projekten
 gibt es das Werkzeug nicht. `uninstall` entfernt Hooks und Erlaubnis wieder.
 
+Einen fertigen Befehl `amp` gibt es noch nicht (Vorschlag dazu: ADR 0003). Bis dahin einen Alias anlegen,
+z. B. in `~/.bashrc`, sonst immer den vollen Aufruf schreiben. Ein `install` ohne `bun …/cli.ts` davor ist der
+Linux-Systembefehl und meldet „missing file operand“.
+
+```bash
+alias amp='bun <pfad-zu-diesem-repo>/agent/src/cli.ts'
+```
+
 | Befehl | Wirkung |
 | --- | --- |
 | `amp status` | Zeigt Verbindung, Projekte, Outbox und **was geteilt wird** |
 | `amp disconnect` | **Notbremse**: Hooks tun nichts mehr, ungesendete Ereignisse werden gelöscht |
 | `amp connect` | Wieder verbinden |
 | `amp uninstall [--purge]` | Hooks und MCP-Server entfernen (`--purge`: auch Token, Outbox, Zustand) |
-
-(`amp` = `bun <pfad>/agent/src/cli.ts`)
 
 **Geteilt** wird nur für Repos, die bei `install` eingetragen wurden: Sitzung Start/Ende, welches Werkzeug lief,
 Dateipfad relativ zum Repo bzw. gekürzter Befehl ohne Secrets, gekürzte Fehlermeldungen, Issue-Nummer aus dem
@@ -118,3 +124,4 @@ sqlite3 data/relay.sqlite ".backup 'backup/relay-$(date +%F).sqlite'"
 
 Den Abschnitt aus `docs/team-repo-claude-md.md` in die `CLAUDE.md` des Team-Repos übernehmen
 (Branch-Namen `<issue-nr>-<kurztitel>`, Zusammenfassung vor dem Ende, Kontext ist Information).
+Im Probelauf ist das vorerst dieses Repo; hier steht der Abschnitt schon („Team dashboard“ in `CLAUDE.md`).

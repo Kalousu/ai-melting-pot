@@ -1,13 +1,19 @@
 # Abschnitt für die `CLAUDE.md` des Team-Repos
 
-Diesen Block in die `CLAUDE.md` des Repos übernehmen, an dem das Team arbeitet (nicht dieses Repo).
+Diesen Block in die `CLAUDE.md` des Repos übernehmen, an dem das Team arbeitet.
 Er ist auf Englisch, weil er sich an die Agenten richtet. Änderungen an `CLAUDE.md` immer selbst reviewen.
+
+Im Probelauf ist das Team-Repo vorerst dieses Repo selbst (`11_Stand_und_Uebergabe.md`). Hier steht der Block
+schon, angepasst als Abschnitt „Team dashboard“ in der `CLAUDE.md`. Wird ein anderes Repo zum Team-Repo,
+den Block unten dort übernehmen und dieses Repo bei `amp install` eintragen.
 
 ```markdown
 ## Team dashboard
 
 - Branches: name every new branch `<issue-number>-<short-title>`, e.g. `42-login-page`.
-  Create the branch before the first change if the task belongs to an issue.
+  If the task belongs to an issue, check the current branch before your first change.
+  On `main` or on another issue's branch, create the issue branch from `main` first,
+  even for a one-line change and even if the task says nothing else is needed.
 - Mention the issue number (`#42`) when you start working on an issue.
 - Before you stop after changing anything, call the MCP tool `publish_summary` once
   (done, open, next_step; short, plain language, no secrets, no file contents).

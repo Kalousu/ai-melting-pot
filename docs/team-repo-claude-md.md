@@ -1,7 +1,11 @@
 # Abschnitt für die `CLAUDE.md` des Team-Repos
 
-Diesen Block in die `CLAUDE.md` des Repos übernehmen, an dem das Team arbeitet (nicht dieses Repo).
+Diesen Block in die `CLAUDE.md` des Repos übernehmen, an dem das Team arbeitet.
 Er ist auf Englisch, weil er sich an die Agenten richtet. Änderungen an `CLAUDE.md` immer selbst reviewen.
+
+Im Probelauf ist das Team-Repo vorerst dieses Repo selbst (`11_Stand_und_Uebergabe.md`). Hier steht der Block
+schon, angepasst als Abschnitt „Team dashboard“ in der `CLAUDE.md`. Wird ein anderes Repo zum Team-Repo,
+den Block unten dort übernehmen und dieses Repo bei `amp install` eintragen.
 
 ```markdown
 ## Team dashboard

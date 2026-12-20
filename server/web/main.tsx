@@ -11,6 +11,7 @@ import {
   loginNotice,
   logEntries,
   MAX_EVENTS,
+  projectLabel,
   mergeEvents,
   myIssues,
   parseIssueInput,
@@ -48,6 +49,31 @@ const HUMAN_LABEL: Record<string, string> = {
   "issue.assigned": "Issue zugewiesen",
 };
 const STATUS_LABEL = { running: "läuft", idle: "wartet", needs_help: "braucht Hilfe" } as const;
+const SOURCE_LABEL: Record<string, string> = { prompt: "aus Auftrag", branch: "aus Branch", pr: "aus PR", manual: "manuell" };
+
+type View = "overview" | "log" | "setup";
+const VIEWS: { id: View; hash: string; label: string; icon: string }[] = [
+  { id: "overview", hash: "#", label: "Übersicht", icon: "M3 12h4l3-7 4 14 3-7h4" },
+  { id: "log", hash: "#protokoll", label: "Protokoll", icon: "M5 7h14M5 12h14M5 17h9" },
+  { id: "setup", hash: "#verbinden", label: "Agent verbinden", icon: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" },
+];
+const viewFromHash = (h: string): View => VIEWS.find((v) => v.hash === h && h !== "#")?.id ?? "overview";
+
+function useView(): View {
+  const [view, setView] = useState<View>(() => viewFromHash(location.hash));
+  useEffect(() => {
+    const on = () => setView(viewFromHash(location.hash));
+    addEventListener("hashchange", on);
+    return () => removeEventListener("hashchange", on);
+  }, []);
+  return view;
+}
+
+const Icon = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
 const issueLabel = (n: number | null, issues: Map<number, Issue>) => (n ? `#${n}${issues.get(n) ? ` ${issues.get(n)!.title}` : ""}` : "ohne Issue");
 
 function App() {
@@ -58,6 +84,7 @@ function App() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [onlyMine, setOnlyMine] = useState(true);
   const [details, setDetails] = useState(false);
+  const view = useView();
   const [live, setLive] = useState(false);
   const [tick, setTick] = useState(0);
   const [ready, setReady] = useState(false);
@@ -170,18 +197,28 @@ function App() {
   }, [fresh, issueMap, onlyMine, mine]);
   const hiddenGroups = useMemo(() => groupByIssue(fresh, issueMap).length - groups.length, [fresh, issueMap, groups]);
   const needs = useMemo(() => attention(presence, events), [presence, events]);
+  const project = useMemo(() => projectLabel(events), [events]);
   void tick;
 
   if (loggedOut) return <Login />;
   if (loadError)
     return (
-      <div className="load-error" role="alert">
-        <h1>Team-Dashboard</h1>
-        <p>{loadError}</p>
-        <button onClick={() => void load()}>Erneut versuchen</button>
+      <div className="center">
+        <div className="glass load-error" role="alert">
+          <h1>Dashboard nicht geladen</h1>
+          <p>{loadError}</p>
+          <button className="btn-primary" onClick={() => void load()}>
+            Erneut versuchen
+          </button>
+        </div>
       </div>
     );
-  if (!me) return <div className="loading">Lade …</div>;
+  if (!me)
+    return (
+      <div className="center">
+        <p className="loading">Lade …</p>
+      </div>
+    );
 
   const markSeen = async () => {
     const head = events.at(-1)?.seq ?? me.head_seq;
@@ -189,119 +226,242 @@ function App() {
     setMe({ ...me, last_visit_seq: r.last_visit_seq });
     setSkipped(false);
   };
+  const liveBadge = (
+    <span className={live ? "pill glass on" : "pill glass"} role="status">
+      <span className="dot" aria-hidden="true" />
+      {live ? "live" : "offline"}
+    </span>
+  );
 
   return (
-    <div className="app">
-      <header>
-        <h1>Team-Dashboard</h1>
-        <span className={live ? "live on" : "live"}>{live ? "live" : "offline"}</span>
-        <span className="spacer" />
-        <span className="who">{me.name}</span>
-        <button className="link" onClick={() => api("/auth/logout", { method: "POST" }).finally(() => location.reload())}>
-          Abmelden
-        </button>
-      </header>
-
-      {needs.length > 0 && (
-        <section className="attention">
-          <h2>Braucht Aufmerksamkeit</h2>
-          {needs.map((n) => (
-            <div key={n.session_id} className="row alert">
-              <strong>{n.name}</strong> · {n.identity} · {issueLabel(n.issue, issueMap)} – {n.text}
+    <div className="shell">
+      <aside className="side">
+        <div className="brand">
+          <span className="logo" aria-hidden="true" />
+          AI Melting Pot
+        </div>
+        {project && (
+          <>
+            <div className="label">Projekt</div>
+            <div className="project glass">
+              <strong>{project.name}</strong>
+              <span className="mono">{project.path}</span>
             </div>
+          </>
+        )}
+        <nav className="views" aria-label="Ansichten">
+          {VIEWS.map((v) => (
+            <a key={v.id} className={view === v.id ? "nav on" : "nav"} href={v.hash} aria-current={view === v.id ? "page" : undefined}>
+              <Icon d={v.icon} />
+              {v.label}
+            </a>
           ))}
-        </section>
-      )}
-
-      <section>
-        <h2>Wer arbeitet woran</h2>
-        <PresenceTable presence={presence} issues={issueMap} me={me.person} onAssigned={loadPresence} />
-      </section>
-
-      <section>
-        <div className="section-head">
-          <h2>Neu seit deinem letzten Besuch {fresh.length > 0 && <span className="count">{fresh.length}</span>}</h2>
-          <label className="toggle">
-            <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> nur meine Issues
-          </label>
-          <button onClick={markSeen} disabled={!fresh.length}>
-            Alles gesehen
+        </nav>
+        <div className="side-foot">
+          <strong>{me.name}</strong>
+          <span className="mono">{me.person}</span>
+          <button className="link" onClick={() => api("/auth/logout", { method: "POST" }).finally(() => location.reload())}>
+            Abmelden
           </button>
         </div>
-        {skipped && (
-          <p className="notice">
-            Du warst länger weg: Geladen sind nur die neuesten rund {MAX_EVENTS.toLocaleString("de-DE")} Ereignisse. Ältere Ereignisse seit deinem letzten Besuch
-            fehlen in dieser Ansicht.
-          </p>
+      </aside>
+
+      <main className="main">
+        {view === "overview" && (
+          <>
+            <header className="page-head">
+              <div>
+                <h1>Übersicht</h1>
+                <p className="sub">{fresh.length ? `${fresh.length} neue Ereignisse seit deinem letzten Besuch` : "Nichts Neues seit deinem letzten Besuch"}</p>
+              </div>
+              <span className="spacer" />
+              {liveBadge}
+            </header>
+
+            {needs.length > 0 && (
+              <section className="glass attention" aria-label="Braucht Aufmerksamkeit">
+                <h2>
+                  <span className="diamond" />
+                  Braucht Aufmerksamkeit · {needs.length}
+                </h2>
+                {needs.map((n) => (
+                  <div key={n.session_id} className="attn-row">
+                    <strong>{n.name}</strong>
+                    <span className="who-mono">{n.identity}</span>
+                    <span>{issueLabel(n.issue, issueMap)}</span>
+                    <span className="what">{n.text}</span>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            <div className="cols">
+              <section aria-label="Neu seit deinem letzten Besuch">
+                <div className="section-head">
+                  <h2>
+                    Neu seit deinem letzten Besuch {fresh.length > 0 && <span className="count">{fresh.length}</span>}
+                  </h2>
+                  <label className="chk">
+                    <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> nur meine Issues
+                  </label>
+                  <button onClick={markSeen} disabled={!fresh.length}>
+                    Alles gesehen
+                  </button>
+                </div>
+                {skipped && (
+                  <p className="notice">
+                    Du warst länger weg: Geladen sind nur die neuesten rund {MAX_EVENTS.toLocaleString("de-DE")} Ereignisse. Ältere Ereignisse seit deinem letzten
+                    Besuch fehlen in dieser Ansicht.
+                  </p>
+                )}
+                {groups.length === 0 && (
+                  <p className="empty">Nichts Neues{onlyMine && hiddenGroups > 0 ? ` in deinen Issues (${hiddenGroups} weitere Issues mit Neuigkeiten)` : ""}.</p>
+                )}
+                {groups.map((g) => (
+                  <GroupCard key={String(g.issue)} g={g} />
+                ))}
+                {onlyMine && hiddenGroups > 0 && (
+                  <button onClick={() => setOnlyMine(false)}>
+                    {hiddenGroups} weitere {hiddenGroups === 1 ? "Issue" : "Issues"} mit Neuigkeiten
+                  </button>
+                )}
+              </section>
+
+              <div className="stack">
+                <section className="glass card presence" aria-label="Wer arbeitet woran">
+                  <h2>Wer arbeitet woran</h2>
+                  <PresenceList presence={presence} issues={issueMap} me={me.person} onAssigned={loadPresence} />
+                </section>
+                <Stats />
+                <section className="recent" aria-label="Zuletzt">
+                  <div className="section-head">
+                    <h2>Zuletzt</h2>
+                    <a href="#protokoll">Ganzes Protokoll</a>
+                  </div>
+                  <ul>
+                    {logEntries(events, false, 5).map((e) => (
+                      <li key={e.seq} className={isBad(e) ? "bad" : ""}>
+                        <time dateTime={e.ts} title={e.ts}>
+                          {clock(e.ts)}
+                        </time>
+                        <span>
+                          <span className="who-mono">{e.identity ?? e.person ?? "GitHub"}</span> · <span className="text">{describe(e)}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </>
         )}
-        {groups.length === 0 && <p className="empty">Nichts Neues{onlyMine && hiddenGroups > 0 ? ` in deinen Issues (${hiddenGroups} weitere Issues mit Neuigkeiten)` : ""}.</p>}
-        {groups.map((g) => (
-          <GroupCard key={String(g.issue)} g={g} />
-        ))}
-        {onlyMine && hiddenGroups > 0 && groups.length > 0 && (
-          <button className="link" onClick={() => setOnlyMine(false)}>
-            {hiddenGroups} weitere Issues anzeigen
+
+        {view === "log" && (
+          <>
+            <header className="page-head">
+              <div>
+                <h1>Protokoll</h1>
+                <p className="sub">Die letzten {logEntries(events, details).length} Ereignisse, neueste zuerst.</p>
+              </div>
+              <span className="spacer" />
+              {liveBadge}
+            </header>
+            <div className="section-head">
+              <span className="spacer" />
+              <label className="chk">
+                <input type="checkbox" checked={details} onChange={(e) => setDetails(e.target.checked)} /> einzelne Werkzeugaufrufe
+              </label>
+            </div>
+            <div className="glass log-card">
+              <ul className="log">
+                {logEntries(events, details).map((e) => (
+                  <li key={e.seq} className={isBad(e) ? "bad" : ""}>
+                    <time dateTime={e.ts} title={e.ts}>
+                      {relTime(e.ts)}
+                    </time>
+                    <span className="actor">{e.identity ?? e.person ?? "GitHub"}</span>
+                    <span className="issue">{e.issue ? `#${e.issue}` : ""}</span>
+                    <span className="text">{describe(e)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
+
+        {view === "setup" && (
+          <>
+            <header className="page-head">
+              <div>
+                <h1>Agent verbinden</h1>
+                <p className="sub">Token erzeugen, im Team-Repo installieren, fertig. Teilnahme ist freiwillig.</p>
+              </div>
+            </header>
+            <Setup login={me.person} />
+          </>
+        )}
+        <footer className="mobile-foot">
+          <span>
+            {me.name} <span className="mono">{me.person}</span>
+          </span>
+          <button className="link" onClick={() => api("/auth/logout", { method: "POST" }).finally(() => location.reload())}>
+            Abmelden
           </button>
-        )}
-      </section>
-
-      <section>
-        <div className="section-head">
-          <h2>Protokoll</h2>
-          <label className="toggle">
-            <input type="checkbox" checked={details} onChange={(e) => setDetails(e.target.checked)} /> einzelne Werkzeugaufrufe
-          </label>
-        </div>
-        <ul className="log">
-          {logEntries(events, details).map((e) => (
-            <li key={e.seq} className={e.type.startsWith("alert") || e.type === "tool.failed" ? "bad" : ""}>
-              <time title={e.ts}>{relTime(e.ts)}</time>
-              <span className="actor">{e.identity ?? e.person ?? "GitHub"}</span>
-              <span className="issue">{e.issue ? `#${e.issue}` : ""}</span>
-              <span className="text">{describe(e)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <Stats />
-      <Setup login={me.person} />
+        </footer>
+      </main>
     </div>
   );
 }
 
-function PresenceTable({ presence, issues, me, onAssigned }: { presence: PresenceRow[]; issues: Map<number, Issue>; me: string; onAssigned: () => void }) {
+const isBad = (e: StoredEvent) => e.type.startsWith("alert") || e.type === "tool.failed";
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const since = (iso: string) => `seit ${relTime(iso).replace("vor ", "")}`;
+
+function PresenceList({ presence, issues, me, onAssigned }: { presence: PresenceRow[]; issues: Map<number, Issue>; me: string; onAssigned: () => void }) {
   if (!presence.length) return <p className="empty">Noch niemand freigeschaltet.</p>;
   return (
-    <table className="presence">
-      <tbody>
-        {presence.map((p) => (
-          <tr key={p.person}>
-            <th>{p.name}</th>
-            <td>
-              {p.agents.length === 0 && !p.human_activity && <span className="muted">gerade nichts sichtbar</span>}
-              {p.agents.map((a) => (
-                <div key={a.session_id} className={`agent ${a.status}`}>
-                  <span className="dot" />
-                  <span className="status">{STATUS_LABEL[a.status]}</span> {a.identity} · {issueLabel(a.issue, issues)}
-                  {a.issue_source && <span className="muted"> ({a.issue_source === "prompt" ? "aus Auftrag" : a.issue_source === "branch" ? "aus Branch" : a.issue_source === "pr" ? "aus PR" : "manuell"})</span>}
-                  {a.branch && <span className="muted"> · {a.branch}</span>}
-                  <span className="muted"> · seit {relTime(a.since).replace("vor ", "")}</span>
-                  {p.person === me && <AssignIssue sessionId={a.session_id} current={a.issue} onDone={onAssigned} />}
-                </div>
-              ))}
-              {p.human_activity && (
-                <div className="human">
-                  <span className="muted">GitHub: </span>
-                  {HUMAN_LABEL[p.human_activity.kind] ?? p.human_activity.kind} {p.human_activity.issue ? `· ${issueLabel(p.human_activity.issue, issues)}` : ""}{" "}
-                  <span className="muted">{relTime(p.human_activity.ts)}</span>
+    <div>
+      {presence.map((p) => (
+        <div key={p.person} className="person">
+          <div className="p-head">
+            <strong>
+              {p.name}
+              {p.person === me && <span className="you"> (du)</span>}
+            </strong>
+            {p.agents.length === 0 && !p.human_activity && <span className="nothing">gerade nichts sichtbar</span>}
+          </div>
+          {p.agents.map((a) => (
+            <div key={a.session_id} className="agent">
+              <div className="p-head">
+                <span className={`st ${a.status}`}>{STATUS_LABEL[a.status]}</span>
+                <span className="since">{since(a.since)}</span>
+              </div>
+              <div className="issue">{issueLabel(a.issue, issues)}</div>
+              <div className="meta">
+                {[a.identity, a.issue_source ? SOURCE_LABEL[a.issue_source] ?? a.issue_source : null, a.branch].filter(Boolean).join(" · ")}
+              </div>
+              {p.person === me && (
+                <div className="assign">
+                  <AssignIssue sessionId={a.session_id} current={a.issue} onDone={onAssigned} />
                 </div>
               )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+            </div>
+          ))}
+          {p.human_activity && (
+            <div className="agent">
+              <div className="p-head">
+                <span className="st github">GitHub</span>
+                <span className="since">{relTime(p.human_activity.ts)}</span>
+              </div>
+              <div className="issue">
+                {HUMAN_LABEL[p.human_activity.kind] ?? p.human_activity.kind}
+                {p.human_activity.issue ? ` · ${issueLabel(p.human_activity.issue, issues)}` : ""}
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -313,7 +473,7 @@ function AssignIssue({ sessionId, current, onDone }: { sessionId: string; curren
   if (!open)
     return (
       <button
-        className="link small"
+        className="link"
         onClick={() => {
           setVal(current ? String(current) : "");
           setErr(null);
@@ -363,51 +523,65 @@ function AssignIssue({ sessionId, current, onDone }: { sessionId: string; curren
 
 function GroupCard({ g }: { g: IssueGroup }) {
   return (
-    <div className={g.alerts.length ? "card has-alert" : "card"}>
-      <div className="card-head">
-        <strong>{g.issue ? `#${g.issue}` : "Ohne Issue"}</strong> {g.title && <span>{g.title}</span>}
-        <span className="spacer" />
-        <span className="muted">{g.people.join(", ")}</span>
+    <article className={g.alerts.length ? "glass card group has-alert" : "glass card group"}>
+      <div className="g-head">
+        <span className="num">{g.issue ? `#${g.issue}` : "Ohne Issue"}</span>
+        {g.title && <span className="title">{g.title}</span>}
+        <span className="people">{g.people.join(", ")}</span>
       </div>
       {g.alerts.map((e) => (
-        <div key={e.seq} className="line alert">
-          ⚠ {describe(e)} <span className="muted">({e.identity})</span>
+        <div key={e.seq} className="g-alert">
+          <span className="diamond" />
+          {describe(e)}
+          {e.identity && <span className="mono">{e.identity}</span>}
         </div>
       ))}
       {g.summaries.map((e) =>
         e.type === "summary.published" ? (
           <div key={e.seq} className="summary">
-            <div className="muted">
-              Zusammenfassung von {e.identity} · {relTime(e.ts)}
+            <div className="meta">
+              Zusammenfassung · {e.identity} · {relTime(e.ts)}
             </div>
-            <div>
-              <b>Erledigt:</b> {e.payload.done}
+            <div className="parts">
+              <div className="done">
+                <h3>Erledigt</h3>
+                <p>{e.payload.done}</p>
+              </div>
+              <div>
+                <h3>Offen</h3>
+                <p>{e.payload.open || "–"}</p>
+              </div>
+              <div className="next">
+                <h3>Nächster Schritt</h3>
+                <p>{e.payload.next_step || "–"}</p>
+              </div>
             </div>
-            {e.payload.open && (
-              <div>
-                <b>Offen:</b> {e.payload.open}
-              </div>
-            )}
-            {e.payload.next_step && (
-              <div>
-                <b>Nächster Schritt:</b> {e.payload.next_step}
-              </div>
-            )}
           </div>
         ) : null,
       )}
       {g.highlights.map((e) => (
-        <div key={e.seq} className="line">
+        <div key={e.seq} className="g-line">
           {describe(e)} <span className="muted">· {e.person ?? e.identity ?? "GitHub"} · {relTime(e.ts)}</span>
         </div>
       ))}
       {g.toolCalls > 0 && (
-        <div className="line muted">
+        <div className="g-meta">
           {g.toolCalls} Werkzeugaufrufe{g.failures ? `, ${g.failures} fehlgeschlagen` : ""}
-          {g.files.length ? ` · geänderte Dateien: ${g.files.slice(0, 5).join(", ")}${g.files.length > 5 ? ` +${g.files.length - 5}` : ""}` : ""}
+          {g.files.length > 0 && (
+            <>
+              {" · geänderte Dateien: "}
+              {g.files.slice(0, 5).map((f, i) => (
+                <span key={f}>
+                  {i > 0 && ", "}
+                  <code>{f}</code>
+                </span>
+              ))}
+              {g.files.length > 5 ? ` +${g.files.length - 5}` : ""}
+            </>
+          )}
         </div>
       )}
-    </div>
+    </article>
   );
 }
 
@@ -417,17 +591,27 @@ function Stats() {
     api<typeof s>("/api/stats").then(setS).catch(() => {});
   }, []);
   if (!s || s.issue_mapping_7d.rate === null) return null;
+  const pct = Math.round(s.issue_mapping_7d.rate * 100);
   return (
-    <p className="muted stats">
-      Issue-Zuordnung (Team, 7 Tage): {Math.round(s.issue_mapping_7d.rate * 100)} % der Agenten-Aktivität ({s.issue_mapping_7d.mapped} von {s.issue_mapping_7d.total} Werkzeugaufrufen)
-    </p>
+    <section className="glass card stats" aria-label="Issue-Zuordnung">
+      <h2>Issue-Zuordnung · Team, 7 Tage</h2>
+      <div className="big">
+        <strong>{pct} %</strong>
+        <span>
+          {s.issue_mapping_7d.mapped} von {s.issue_mapping_7d.total} Werkzeugaufrufen
+        </span>
+      </div>
+      <div className="bar">
+        <progress max={100} value={pct} aria-label={`${pct} % zugeordnet`} />
+      </div>
+      <p className="note">Strich = Ziel 80 % (Abnahme Phase 1). Nur Team-Wert, keine Einzelwerte.</p>
+    </section>
   );
 }
 
 type OwnIdentity = { name: string; revoked: number; created_at: string };
 
 function Setup({ login }: { login: string }) {
-  const [open, setOpen] = useState(false);
   const [suffix, setSuffix] = useState("main");
   const [own, setOwn] = useState<OwnIdentity[]>([]);
   const [confirmReplace, setConfirmReplace] = useState(false);
@@ -438,113 +622,128 @@ function Setup({ login }: { login: string }) {
     api<OwnIdentity[]>("/api/my/identities").then(setOwn).catch(() => {});
   }, []);
   useEffect(() => {
-    if (open) loadOwn();
-  }, [open, loadOwn]);
+    loadOwn();
+  }, [loadOwn]);
 
-  if (!open)
-    return (
-      <footer>
-        <button className="link" onClick={() => setOpen(true)}>
-          Agent verbinden / Was wird geteilt?
-        </button>
-      </footer>
-    );
   const action = identityAction(login, suffix, own.map((i) => i.name));
   const name = `${login.toLowerCase()}-${suffix}`;
   return (
-    <section className="setup">
-      <h2>Agent verbinden</h2>
-      <p>
-        Geteilt werden nur Sitzungen im Team-Repo: Start/Ende, welches Werkzeug lief, Dateipfad relativ zum Repo, gekürzte Fehlermeldungen (ohne Secrets),
-        Issue-Nummer aus deinem Auftrag, Branch-Name und die Zusammenfassung deines Agenten. <b>Nie</b> geteilt: Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben,
-        Antworten von Claude. Notbremse: <code>amp disconnect</code>.
-      </p>
-      {own.length > 0 && (
-        <p className="muted">
-          Deine Agenten:{" "}
-          {own.map((i, n) => (
-            <span key={i.name}>
-              {n > 0 && ", "}
-              <code>{i.name}</code>
-              {i.revoked ? " (gesperrt)" : ""}
-            </span>
-          ))}
+    <div className="setup">
+      <section className="glass card">
+        <h2>Was geteilt wird</h2>
+        <p>
+          Geteilt werden nur Sitzungen im Team-Repo: Start/Ende, welches Werkzeug lief, Dateipfad relativ zum Repo, gekürzte Fehlermeldungen (ohne Secrets),
+          Issue-Nummer aus deinem Auftrag, Branch-Name und die Zusammenfassung deines Agenten. <b>Nie</b> geteilt: Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben,
+          Antworten von Claude. Notbremse: <code>amp disconnect</code>.
         </p>
-      )}
-      {!result ? (
-        <form
-          className="inline setup-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (action === "invalid") return;
-            if (action === "replace" && !confirmReplace) return;
-            setErr(null);
-            api<{ identity: string; token: string; relay: string }>("/api/my/identities", {
-              method: "POST",
-              body: JSON.stringify({ suffix, replace: action === "replace" }),
-            })
-              .then((r) => {
-                setResult(r);
-                setConfirmReplace(false);
-                loadOwn();
+      </section>
+
+      <section className="glass card">
+        <h2>Token erzeugen</h2>
+        {own.length > 0 && (
+          <>
+            <p>Deine Agenten:</p>
+            <ul className="own">
+              {own.map((i) => (
+                <li key={i.name} className={i.revoked ? "revoked" : ""} title={i.revoked ? "gesperrt" : undefined}>
+                  {i.name}
+                  {i.revoked ? " (gesperrt)" : ""}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!result ? (
+          <form
+            className="inline setup-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (action === "invalid") return;
+              if (action === "replace" && !confirmReplace) return;
+              setErr(null);
+              api<{ identity: string; token: string; relay: string }>("/api/my/identities", {
+                method: "POST",
+                body: JSON.stringify({ suffix, replace: action === "replace" }),
               })
-              .catch((x: Error) => setErr(x.message));
-          }}
-        >
-          <label>
-            Name des Agenten:{" "}
-            <input
-              value={suffix}
-              onChange={(e) => {
-                setSuffix(e.target.value);
-                setConfirmReplace(false);
-              }}
-              size={12}
-            />
-          </label>{" "}
-          <button type="submit" disabled={action === "invalid" || (action === "replace" && !confirmReplace)}>
-            {action === "replace" ? "Token ersetzen" : "Token erzeugen"}
-          </button>
-          {action === "invalid" && <span className="bad field-error"> Nur Kleinbuchstaben, Ziffern und Bindestriche, höchstens 20 Zeichen.</span>}
-          {action === "replace" && (
-            // replacing cuts off a running connector until the new token is entered (#14)
-            <span className="replace-warning" role="note">
-              <code>{name}</code> gibt es schon. Ein neues Token macht das bisherige sofort ungültig: Ein laufender Connector mit diesem Namen sendet dann
-              nichts mehr, bis du das neue Token einträgst. Für einen weiteren Rechner lieber einen neuen Namen wählen.
-              <label>
-                <input type="checkbox" checked={confirmReplace} onChange={(e) => setConfirmReplace(e.target.checked)} /> Ja, Token von {name} ersetzen
-              </label>
-            </span>
-          )}
-          {err && <span className="bad field-error"> {err}</span>}
-        </form>
-      ) : (
-        <div>
-          <p>
-            Identität <b>{result.identity}</b>. Der Token wird nur jetzt angezeigt. Im Team-Repo ausführen und den Token einfügen, wenn danach gefragt wird:
-          </p>
-          <pre>bun &lt;pfad-zum-dashboard-repo&gt;/agent/src/cli.ts install --relay {result.relay}</pre>
-          <pre className="token">{result.token}</pre>
-        </div>
-      )}
-    </section>
+                .then((r) => {
+                  setResult(r);
+                  setConfirmReplace(false);
+                  loadOwn();
+                })
+                .catch((x: Error) => setErr(x.message));
+            }}
+          >
+            <label>
+              Name des Agenten
+              <input
+                value={suffix}
+                aria-invalid={action === "invalid" ? true : undefined}
+                onChange={(e) => {
+                  setSuffix(e.target.value);
+                  setConfirmReplace(false);
+                }}
+                size={12}
+              />
+            </label>
+            <button type="submit" className="btn-primary" disabled={action === "invalid" || (action === "replace" && !confirmReplace)}>
+              {action === "replace" ? "Token ersetzen" : "Token erzeugen"}
+            </button>
+            {action === "invalid" && <span className="field-error">Nur Kleinbuchstaben, Ziffern und Bindestriche, höchstens 20 Zeichen.</span>}
+            {action === "replace" && (
+              // replacing cuts off a running connector until the new token is entered (#14)
+              <span className="replace-warning" role="note">
+                <code>{name}</code> gibt es schon. Ein neues Token macht das bisherige sofort ungültig: Ein laufender Connector mit diesem Namen sendet dann
+                nichts mehr, bis du das neue Token einträgst. Für einen weiteren Rechner lieber einen neuen Namen wählen.
+                <label>
+                  <input type="checkbox" checked={confirmReplace} onChange={(e) => setConfirmReplace(e.target.checked)} /> Ja, Token von {name} ersetzen
+                </label>
+              </span>
+            )}
+            {err && <span className="field-error">{err}</span>}
+          </form>
+        ) : (
+          <div>
+            <p>
+              Identität <b>{result.identity}</b>. Der Token wird nur jetzt angezeigt. Im Team-Repo ausführen und den Token einfügen, wenn danach gefragt wird
+              (die Eingabe bleibt unsichtbar):
+            </p>
+            <pre>bun &lt;pfad-zum-dashboard-repo&gt;/agent/src/cli.ts install --relay {result.relay}</pre>
+            <pre className="token">{result.token}</pre>
+            <p>
+              Den Token nie in einen Chat kopieren. Ersetzt du ein bestehendes Token, danach <code>amp install --new-token</code>.
+            </p>
+          </div>
+        )}
+      </section>
+
+      <section className="glass card">
+        <h2>Aktualisieren und prüfen</h2>
+        <p>
+          <code>amp status</code> zeigt Verbindung, Connector-Version und was geteilt wird. Neue Version: im Klon <code>git pull</code>, dann{" "}
+          <code>amp install</code>.
+        </p>
+      </section>
+    </div>
   );
 }
 
 function Login() {
   const notice = loginNotice(location.search);
   return (
-    <div className="login">
-      <h1>Team-Dashboard</h1>
-      <p>Wer arbeitet woran – Menschen und Agenten.</p>
-      {notice && (
-        <p className="login-notice" role="alert">
-          {notice}
-        </p>
-      )}
-      <a className="button" href="/auth/github/login">
-        Mit GitHub anmelden
-      </a>
+    <div className="center">
+      <div className="glass login">
+        <span className="logo" aria-hidden="true" />
+        <h1>AI Melting Pot</h1>
+        <p>Wer arbeitet woran – Menschen und Agenten.</p>
+        {notice && (
+          <p className="login-notice" role="alert">
+            {notice}
+          </p>
+        )}
+        <a className="btn btn-primary" href="/auth/github/login">
+          Mit GitHub anmelden
+        </a>
+      </div>
     </div>
   );
 }

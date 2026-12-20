@@ -9,7 +9,7 @@ import { mapHook, type HookInput } from "./map.ts";
 import { enqueue, flush, spawnBackgroundFlush } from "./outbox.ts";
 import { paths } from "./paths.ts";
 import { deleteState, loadState, pruneStates, saveState } from "./state.ts";
-import { scanTranscript, type TranscriptFailure } from "./transcript.ts";
+import { scanSubagentTranscript, scanTranscript, type TranscriptFailure } from "./transcript.ts";
 
 const MAX_STDIN = 2 * 1024 * 1024;
 const REFRESH_REPO = new Set(["SessionStart", "UserPromptSubmit", "Stop"]);
@@ -57,6 +57,8 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
     const scan = scanTranscript(input.transcript_path, state.transcript_offset, state.tool_names);
     state.transcript_offset = scan.offset;
     failures = scan.failures;
+  } else if (ev === "SubagentStop" && typeof input.agent_transcript_path === "string") {
+    failures = scanSubagentTranscript(input.agent_transcript_path);
   }
 
   const res = mapHook(input, state, {

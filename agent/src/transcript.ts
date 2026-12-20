@@ -67,3 +67,19 @@ function resultText(content: unknown): string {
   }
   return "";
 }
+
+const MAX_SUBAGENT_BYTES = 32 * 1024 * 1024;
+
+/** Whole transcript of a finished subagent (SubagentStop, #3): its hookless failures are only there. */
+export function scanSubagentTranscript(path: string): TranscriptFailure[] {
+  const names: Record<string, string> = {};
+  const failures: TranscriptFailure[] = [];
+  let offset = 0;
+  while (offset < MAX_SUBAGENT_BYTES) {
+    const r = scanTranscript(path, offset, names);
+    failures.push(...r.failures);
+    if (r.offset === offset) break;
+    offset = r.offset;
+  }
+  return failures;
+}

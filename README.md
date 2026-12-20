@@ -40,10 +40,17 @@ AMP_DB_PATH=./data/dev.sqlite AMP_DEV_LOGIN=1 bun server/src/main.ts
 
 1. Dashboard öffnen → mit GitHub anmelden → unten „Agent verbinden“ → Token erzeugen.
 2. Dieses Repo einmal klonen und `bun install` ausführen.
-3. Im **Team-Repo** ausführen und den Token einfügen:
+3. Im **Team-Repo** ausführen und den Token einfügen (die Eingabe bleibt unsichtbar):
    ```bash
    bun <pfad-zu-diesem-repo>/agent/src/cli.ts install --relay https://<dashboard-adresse>
    ```
+
+Den Token **nie in einen Chat mit Claude** kopieren, auch nicht in Screenshots oder Notizen. Ist das passiert:
+im Dashboard unter „Agent verbinden“ denselben Namen eingeben und „Token ersetzen“ bestätigen. Das alte Token gilt
+dann sofort nicht mehr; danach `install` mit dem neuen Token wiederholen.
+
+Nach einem Update dieses Repos zeigt `amp status` bei `hooks` womöglich „incomplete“ (neue Hooks, z. B. `SubagentStop`).
+Dann `install` einfach noch einmal ausführen; es ist idempotent.
 
 `install` trägt die Hooks in `~/.claude/settings.json` ein (Benutzer-Einstellungen, nie ins Repo, E3;
 vorher wird `settings.json.amp-backup` angelegt), erlaubt dort das Werkzeug `mcp__amp__publish_summary`,

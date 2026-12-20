@@ -5,12 +5,26 @@ import { resolve } from "node:path";
 import { loadConfig, saveConfig, saveToken, writeFileAtomic, type Config } from "./config.ts";
 import { claudeSettingsPath, paths } from "./paths.ts";
 
-export const HOOK_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd"] as const;
+export const HOOK_EVENTS = [
+  "SessionStart",
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "Stop",
+  "SubagentStop",
+  "SessionEnd",
+] as const;
 
 const CLI = resolve(import.meta.dir, "cli.ts");
 const q = (s: string) => (/^[\w./@:+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 export const hookCommand = () => `${q(process.execPath)} ${q(CLI)} hook`;
-const isOurs = (cmd: unknown) => typeof cmd === "string" && /cli\.ts'? hook$/.test(cmd) && cmd.includes("agent/src/cli.ts");
+/** Windows settings.json holds backslash paths (#8). */
+export const isOurs = (cmd: unknown): boolean => {
+  if (typeof cmd !== "string") return false;
+  const c = cmd.replace(/\\/g, "/");
+  return /cli\.ts['"]? hook$/.test(c) && c.includes("agent/src/cli.ts");
+};
 
 type HookEntry = { matcher?: string; hooks: { type: string; command?: string; timeout?: number }[] };
 type Permissions = { allow?: string[]; [k: string]: unknown };
@@ -68,12 +82,14 @@ function withoutOurPermission(s: Settings): Settings {
   return Object.keys(next).length ? { ...rest, permissions: next } : rest;
 }
 
-export function hooksInstalled(): boolean {
+/** "incomplete": an older install lacks newer hooks (e.g. SubagentStop) → run install again. */
+export function hooksStatus(): "installed" | "incomplete" | "missing" {
   try {
     const s = readSettings();
-    return HOOK_EVENTS.every((ev) => s.hooks?.[ev]?.some((e) => e.hooks.some((h) => isOurs(h.command))));
+    const n = HOOK_EVENTS.filter((ev) => s.hooks?.[ev]?.some((e) => e.hooks.some((h) => isOurs(h.command)))).length;
+    return n === HOOK_EVENTS.length ? "installed" : n > 0 ? "incomplete" : "missing";
   } catch {
-    return false;
+    return "missing";
   }
 }
 

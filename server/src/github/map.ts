@@ -34,6 +34,7 @@ export type GhPull = {
   title: string;
   body?: string | null;
   state: string;
+  draft?: boolean;
   merged_at?: string | null;
   html_url: string;
   head: { ref: string };
@@ -110,10 +111,24 @@ export function issueEvents(ctx: GhContext, i: GhIssue): Mapped[] {
   return out;
 }
 
+/** Current PR state for the issue view (#33); like `issues`, older data never overwrites newer. */
+function upsertPull(ctx: GhContext, pr: GhPull, linked: number[]): void {
+  const state = pr.merged_at ? "merged" : pr.state === "closed" ? "closed" : "open";
+  ctx.db
+    .query(
+      `INSERT INTO pulls (project, number, title, branch, state, draft, linked_issues, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(project, number) DO UPDATE SET title = excluded.title, branch = excluded.branch, state = excluded.state,
+         draft = excluded.draft, linked_issues = excluded.linked_issues, updated_at = excluded.updated_at
+       WHERE excluded.updated_at >= pulls.updated_at`,
+    )
+    .run(ctx.project, pr.number, sanitizeText(pr.title, 200), sanitizeText(pr.head.ref, 200), state, pr.draft ? 1 : 0, JSON.stringify(linked), pr.updated_at);
+}
+
 export function pullEvents(ctx: GhContext, pr: GhPull): Mapped[] {
   if (!branchOk(pr.head.ref)) return [];
   const login = teamLogin(ctx.db, pr.user);
   const linked = linkedIssues(pr);
+  upsertPull(ctx, pr, linked);
   const issue = linked[0] ?? null;
   const branch = sanitizeText(pr.head.ref, 200);
   const out: Mapped[] = [

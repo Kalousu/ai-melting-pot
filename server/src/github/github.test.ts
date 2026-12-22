@@ -98,6 +98,20 @@ describe("webhook mapping (E15)", () => {
     expect(types(db)).toEqual(["pr.opened", "pr.merged"]);
   });
 
+  test("pulls: current state is kept, a PR closed without merging is not open (#33)", async () => {
+    const { app, db } = setup();
+    const row = () => db.query("SELECT number, state, draft, linked_issues FROM pulls").all();
+    await hook(app, "pull_request", { repository, action: "opened", pull_request: pr({ draft: true }) });
+    expect(row()).toEqual([{ number: 7, state: "open", draft: 1, linked_issues: "[42]" }]);
+    await hook(app, "pull_request", { repository, action: "closed", pull_request: pr({ state: "closed", updated_at: "2026-12-12T09:20:00Z" }) });
+    expect(row()).toEqual([{ number: 7, state: "closed", draft: 0, linked_issues: "[42]" }]);
+    // a late, older delivery does not reopen it
+    await hook(app, "pull_request", { repository, action: "edited", pull_request: pr() });
+    expect(row()).toEqual([{ number: 7, state: "closed", draft: 0, linked_issues: "[42]" }]);
+    await hook(app, "pull_request", { repository, action: "closed", pull_request: pr({ state: "closed", merged_at: "2026-12-12T09:30:00Z", updated_at: "2026-12-12T09:30:00Z" }) });
+    expect(row()).toEqual([{ number: 7, state: "merged", draft: 0, linked_issues: "[42]" }]);
+  });
+
   test("issues: table is kept current, assignment and close become events", async () => {
     const { app, db } = setup();
     const issue = { number: 42, title: "Login", state: "open", assignees: [{ login: "katrin" }, { login: "stranger" }], updated_at: "2026-12-12T09:00:00Z" };

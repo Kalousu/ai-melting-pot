@@ -163,6 +163,17 @@ describe("dashboard API", () => {
     expect(rows[1]!.agents).toEqual([]);
   });
 
+  test("issue view and agent detail need a login; unknown ones are 404 (#33)", async () => {
+    const { app, db, cookie } = await loggedIn();
+    const id = createIdentity(db, "kevin", "kevin-v").identity;
+    appendEvents(db, id, [{ ...ev("v1", "session.started", { source: "startup", branch: "42-x" }), ts: new Date().toISOString() }]);
+    for (const path of ["/api/issues/open", "/api/issues/42", "/api/sessions/v1"]) {
+      expect((await app.fetch(req(path)))!.status, path).toBe(401);
+      expect((await app.fetch(req(path, { cookie })))!.status, path).toBe(200);
+    }
+    for (const path of ["/api/issues/7", "/api/issues/0", "/api/issues/x", "/api/sessions/v2"]) expect((await app.fetch(req(path, { cookie })))!.status, path).toBe(404);
+  });
+
   test("websocket needs login and same origin", async () => {
     const { app, cookie } = await loggedIn();
     const server = Bun.serve<WsData>({ port: 0, fetch: (r, s) => app.fetch(r, s), websocket: { open(ws) { ws.subscribe("events"); }, message() {} } });

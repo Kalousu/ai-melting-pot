@@ -40,6 +40,8 @@ export type DashboardServerMessage =
   | { kind: "presence"; presence: PresenceRow[] }
   | { kind: "error"; message: string };
 
+export type AgentStatus = "running" | "idle" | "needs_help";
+
 export type PresenceRow = {
   person: string; // github login
   name: string;
@@ -49,7 +51,7 @@ export type PresenceRow = {
     issue: number | null;
     issue_source: IssueSource | null;
     branch: string | null;
-    status: "running" | "idle" | "needs_help";
+    status: AgentStatus;
     since: string; // ISO
     last_seen: string; // ISO
   }[];
@@ -57,3 +59,62 @@ export type PresenceRow = {
 };
 
 export type IssueSource = "prompt" | "branch" | "pr" | "manual";
+
+// ---- issue view and agent detail (server → browser, read-only, #33) ----
+
+/** An open issue without any activity for this long counts as left behind ("liegt"). */
+export const STALE_AFTER_MS = 3 * 86400_000;
+
+export type SessionInfo = {
+  session_id: string;
+  identity: string;
+  person: string; // github login
+  name: string;
+  project: string;
+  issue: number | null;
+  issue_source: IssueSource | null;
+  branch: string | null;
+  /** inactive: ended, or not seen for so long that presence no longer shows it */
+  status: AgentStatus | "inactive";
+  since: string; // ISO
+  last_seen: string; // ISO
+};
+
+export type PullInfo = { number: number; title: string; branch: string; state: "open" | "closed" | "merged"; draft: boolean; updated_at: string };
+
+/** GET /api/issues/open */
+export type IssueRow = {
+  project: string;
+  number: number;
+  title: string;
+  assignees: string[]; // github logins
+  last_activity: string; // ISO; GitHub or agents, whichever is newer
+  pushed_at: string | null; // last push within STALE_AFTER_MS
+  agents: Pick<SessionInfo, "session_id" | "identity" | "person" | "name" | "status">[]; // active only
+  pull: PullInfo | null; // newest open PR
+};
+
+export type ToolStats = { calls: number; failures: number; files: { path: string; edits: number }[] };
+/** Newest first. truncated: older events are left out. */
+export type Timeline = { events: StoredEvent[]; truncated: boolean };
+
+/** GET /api/issues/:number (?tools=1 includes single tool calls) */
+export type IssueDetail = ToolStats &
+  Timeline & {
+    number: number;
+    /** null: agents work on this number, but GitHub has no such issue (e.g. it is a PR number) */
+    issue: { project: string; title: string; state: "open" | "closed"; assignees: string[] } | null;
+    last_activity: string | null;
+    sessions: SessionInfo[]; // newest first
+    pulls: PullInfo[]; // newest first
+  };
+
+/** GET /api/sessions/:id (?tools=1 includes single tool calls) */
+export type SessionDetail = ToolStats &
+  Timeline & {
+    session: SessionInfo;
+    issue_title: string | null;
+    summaries: Extract<StoredEvent, { type: "summary.published" }>[]; // newest first
+    /** Set while the agent needs help: the threshold alert and the failures behind it, oldest first. */
+    alert: { event: Extract<StoredEvent, { type: "alert.threshold" }>; failures: Extract<StoredEvent, { type: "tool.failed" }>[] } | null;
+  };

@@ -1,11 +1,19 @@
 // Presence per person (requirement 2, A3): agents with current issue and status, plus human
 // GitHub activity for people without agents. One row per person (A6).
 import type { Database } from "bun:sqlite";
-import type { IssueSource, PresenceRow } from "@amp/shared";
+import type { AgentStatus, IssueSource, PresenceRow } from "@amp/shared";
 
-const ACTIVE_WINDOW_MS = 2 * 3600_000; // sessions seen in the last 2 h count as present
+export const ACTIVE_WINDOW_MS = 2 * 3600_000; // sessions seen in the last 2 h count as present
 const IDLE_AFTER_MS = 10 * 60_000; // running but silent for 10 min → idle
 const HUMAN_WINDOW_MS = 24 * 3600_000;
+
+/** One rule for presence, issue view and agent detail. */
+export function sessionStatus(s: { status: string; needs_help: number; last_seen: string }, now: Date): AgentStatus | "inactive" {
+  const silentMs = now.getTime() - Date.parse(s.last_seen);
+  if (s.status === "ended" || silentMs > ACTIVE_WINDOW_MS) return "inactive";
+  if (s.needs_help === 1) return "needs_help";
+  return s.status === "idle" || silentMs > IDLE_AFTER_MS ? "idle" : "running";
+}
 
 export function presence(db: Database, now = new Date()): PresenceRow[] {
   const since = new Date(now.getTime() - ACTIVE_WINDOW_MS).toISOString();
@@ -48,12 +56,7 @@ export function presence(db: Database, now = new Date()): PresenceRow[] {
         issue: r.issue,
         issue_source: r.issue_source,
         branch: r.branch,
-        status:
-          r.needs_help === 1
-            ? "needs_help"
-            : r.status === "idle" || now.getTime() - Date.parse(r.last_seen) > IDLE_AFTER_MS
-              ? "idle"
-              : "running",
+        status: sessionStatus(r, now) as AgentStatus, // the query only returns active sessions
         since: r.started_at,
         last_seen: r.last_seen,
       })),

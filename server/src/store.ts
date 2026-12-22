@@ -17,9 +17,9 @@ export type AppendResult = {
   fresh: StoredEvent[];
 };
 
-type Row = { seq: number; body: string; identity: string | null; person: string | null; critical: number };
+export type EventRow = { seq: number; body: string; identity: string | null; person: string | null; critical: number };
 
-function rowToEvent(r: Row): StoredEvent {
+export function rowToEvent(r: EventRow): StoredEvent {
   return { ...(JSON.parse(r.body) as DraftEvent), seq: r.seq, identity: r.identity, person: r.person, critical: r.critical === 1 };
 }
 
@@ -119,7 +119,7 @@ export function markNeedsHelp(db: Database, sessionId: string): void {
 export function readEvents(db: Database, after: number, limit: number): EventsPage {
   const rows = db
     .query("SELECT seq, body, identity, person, critical FROM events WHERE seq > ? ORDER BY seq LIMIT ?")
-    .all(after, limit + 1) as Row[];
+    .all(after, limit + 1) as EventRow[];
   const has_more = rows.length > limit;
   const events = rows.slice(0, limit).map(rowToEvent);
   return { events, next_after: events.at(-1)?.seq ?? after, has_more };

@@ -29,8 +29,7 @@ rejected ideas unless Kevin asks.
 ## Current phase: Phase 1 (foundation, presence, issues)
 - Built: steps 1–7 (spike 2, shared/, server/, agent/, GitHub, summary and
   thresholds, dashboard). Relay is live. Details: docs/adr/0002.
-- Remaining before the team trial: GitHub issues #2–#6
-  (status in docs/planung/11_Stand_und_Uebergabe.md).
+- Remaining before the team trial: GitHub issue #6 (connector on Windows).
 - Then: trial with 2–3 people, all 8 for the measurement period, evaluation.
 - Do not build Phase 2+ features (claims, publish_decision, ask, get_state,
   live context, approvals, pause) until Kevin starts Phase 2 after the

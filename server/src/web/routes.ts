@@ -18,6 +18,7 @@ import type { Config } from "../config.ts";
 import { HttpError, error, json, readJson } from "../http.ts";
 import { issueMappingRate } from "../maintenance.ts";
 import { presence } from "../presence.ts";
+import { issueDetail, openIssues, sessionDetail } from "../views.ts";
 import { assignIssueManually } from "../rules/issue-mapping.ts";
 import type { DashboardServerMessage } from "@amp/shared";
 
@@ -140,6 +141,24 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
         assignees: string;
       }[];
       return json(rows.map((r) => ({ ...r, assignees: JSON.parse(r.assignees) as string[] })));
+    }
+    // ---- issue view and agent detail (#33): history from the database, the browser only holds recent events ----
+    if (p === "/api/issues/open" && req.method === "GET") {
+      me(req);
+      return json(openIssues(db, app.ctx.now()));
+    }
+    const withTools = url.searchParams.get("tools") === "1";
+    const oneIssue = /^\/api\/issues\/([1-9]\d{0,8})$/.exec(p);
+    if (oneIssue && req.method === "GET") {
+      me(req);
+      const d = issueDetail(db, Number(oneIssue[1]), withTools, app.ctx.now());
+      return d ? json(d) : error(404, "unknown issue");
+    }
+    const oneSession = /^\/api\/sessions\/([\w-]{1,100})$/.exec(p);
+    if (oneSession && req.method === "GET") {
+      me(req);
+      const d = sessionDetail(db, oneSession[1]!, withTools, app.ctx.now());
+      return d ? json(d) : error(404, "unknown session");
     }
     if (p === "/api/visit" && req.method === "POST") {
       sameOrigin(req);

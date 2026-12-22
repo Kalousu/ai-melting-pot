@@ -29,7 +29,7 @@
 - [x] VPS auswählen: Hetzner, Relay läuft seit 12.12.2026.
 - [x] Aufbewahrungsdauer der Ereignisse: 90 Tage (ADR 0002, D11).
 - [x] Vor dem Probelauf: Transkript-Fehlererkennung mit aktueller Claude-Code-Version prüfen (ADR 0002, D4; Issue #3). Geprüft am 20.12.2026 mit 2.1.351, Subagenten-Lücke behoben (Nachtrag in ADR 0002).
-- [ ] Dashboard-Design überarbeiten (Issue #5); 04 verlangt gutes Aussehen für die Akzeptanz.
+- [x] Dashboard-Design überarbeiten (Issue #5); 04 verlangt gutes Aussehen für die Akzeptanz. Umgesetzt mit PR #35.
 - [x] Domain für das Dashboard festlegen und eine GitHub-OAuth-App anlegen (12.12.2026).
 - [x] Wer stellt den GitHub-Token (nur Leserechte, nur dieses Repo) aus? Kevin (12.12.2026).
 - [ ] E16 (signierte Freigaben) annehmen oder ablehnen.

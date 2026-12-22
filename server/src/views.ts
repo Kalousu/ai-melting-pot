@@ -1,0 +1,216 @@
+// Read-only views for the dashboard (#33): open issues, one issue, one agent session.
+// All of them are derived from events, sessions, issues and pulls; nothing is stored here.
+import type { Database } from "bun:sqlite";
+import {
+  STALE_AFTER_MS,
+  type IssueDetail,
+  type IssueRow,
+  type PullInfo,
+  type SessionDetail,
+  type SessionInfo,
+  type StoredEvent,
+  type Timeline,
+  type ToolStats,
+} from "@amp/shared";
+import { ACTIVE_WINDOW_MS, sessionStatus } from "./presence.ts";
+import { rowToEvent, type EventRow } from "./store.ts";
+
+const MAX_TIMELINE = 200;
+const MAX_FILES = 50;
+const MAX_SESSIONS = 20;
+
+type SessionRow = Omit<SessionInfo, "status"> & { status: string; needs_help: number };
+const SESSION_SELECT = `
+  SELECT s.session_id, i.name AS identity, p.github_login AS person, p.name AS name, s.project, s.issue, s.issue_source,
+         s.branch, s.status, s.needs_help, s.started_at AS since, s.last_seen
+  FROM sessions s JOIN identities i ON i.id = s.identity_id JOIN persons p ON p.id = i.person_id`;
+
+const toSession = ({ needs_help, ...r }: SessionRow, now: Date): SessionInfo => ({ ...r, status: sessionStatus({ ...r, needs_help }, now) });
+
+type PullRow = Omit<PullInfo, "draft"> & { draft: number; linked_issues: string };
+const PULL_SELECT = "SELECT number, title, branch, state, draft, linked_issues, updated_at FROM pulls";
+const toPull = ({ linked_issues: _, draft, ...r }: PullRow): PullInfo => ({ ...r, draft: draft === 1 });
+
+/** Latest of several ISO timestamps (with or without milliseconds). */
+function latest(...ts: (string | null | undefined)[]): string | null {
+  const ms = ts.filter((t): t is string => !!t).map((t) => Date.parse(t));
+  return ms.length ? new Date(Math.max(...ms)).toISOString() : null;
+}
+
+/**
+ * Which issue an event belongs to: a manual assignment covers the whole session (it corrects a wrong one, E13),
+ * otherwise the event's own issue, otherwise the issue its session got later. Needs aliases e and s.
+ */
+const EFFECTIVE_ISSUE = "CASE WHEN s.issue_source = 'manual' THEN s.issue ELSE coalesce(e.issue, s.issue) END";
+
+export function openIssues(db: Database, now = new Date()): IssueRow[] {
+  const issues = db.query("SELECT project, number, title, assignees, updated_at FROM issues WHERE state = 'open' ORDER BY number DESC LIMIT 500").all() as {
+    project: string;
+    number: number;
+    title: string;
+    assignees: string;
+    updated_at: string;
+  }[];
+  const key = (project: string, number: number) => `${project}#${number}`;
+
+  const agents = new Map<string, IssueRow["agents"]>();
+  const active = db
+    .query(`${SESSION_SELECT} WHERE s.issue IS NOT NULL AND s.status != 'ended' AND s.last_seen >= ? ORDER BY s.last_seen DESC`)
+    .all(new Date(now.getTime() - ACTIVE_WINDOW_MS).toISOString()) as SessionRow[];
+  for (const row of active) {
+    const { session_id, identity, person, name, status } = toSession(row, now);
+    const k = key(row.project, row.issue!);
+    agents.set(k, [...(agents.get(k) ?? []), { session_id, identity, person, name, status }]);
+  }
+
+  const seen = new Map<string, string>();
+  for (const r of db.query("SELECT project, issue, max(last_seen) AS ts FROM sessions WHERE issue IS NOT NULL GROUP BY project, issue").all() as { project: string; issue: number; ts: string }[])
+    seen.set(key(r.project, r.issue), r.ts);
+
+  const pushed = new Map<string, string>();
+  for (const r of db
+    .query("SELECT project, issue, max(ts) AS ts FROM events WHERE type = 'git.pushed' AND ts >= ? AND issue IS NOT NULL GROUP BY project, issue")
+    .all(new Date(now.getTime() - STALE_AFTER_MS).toISOString()) as { project: string; issue: number; ts: string }[])
+    pushed.set(key(r.project, r.issue), r.ts);
+
+  const pulls = new Map<string, PullInfo>(); // newest open PR per issue
+  for (const r of db.query(`${PULL_SELECT.replace("SELECT", "SELECT project,")} WHERE state = 'open' ORDER BY updated_at`).all() as (PullRow & { project: string })[]) {
+    const { project, ...row } = r;
+    for (const n of JSON.parse(row.linked_issues) as number[]) pulls.set(key(project, n), toPull(row));
+  }
+
+  // by seq (index), because outbox replays and polling can store older events late: look at a few and take the newest
+  const lastEvent = db.query(
+    `SELECT max(ts) AS ts FROM (
+       SELECT e.ts FROM events e LEFT JOIN sessions s ON s.session_id = e.session_id
+       WHERE e.issue = $n AND e.project = $project AND ${EFFECTIVE_ISSUE} = $n ORDER BY e.seq DESC LIMIT 50)`,
+  );
+  return issues.map((i) => {
+    const k = key(i.project, i.number);
+    const pull = pulls.get(k) ?? null;
+    const event = lastEvent.get({ n: i.number, project: i.project }) as { ts: string | null };
+    return {
+      project: i.project,
+      number: i.number,
+      title: i.title,
+      assignees: JSON.parse(i.assignees) as string[],
+      last_activity: latest(i.updated_at, event.ts, seen.get(k), pull?.updated_at)!,
+      pushed_at: pushed.get(k) ?? null,
+      agents: agents.get(k) ?? [],
+      pull,
+    };
+  });
+}
+
+type Params = Record<string, string | number | null>;
+
+/** Tool calls, failures, edited files and the newest timestamp over a set of events (`from` defines the CTE scope). */
+function toolStats(db: Database, from: string, params: Params): { stats: ToolStats; newest: string | null } {
+  const { newest, ...counts } = db
+    .query(
+      `${from} SELECT coalesce(sum(e.type IN ('tool.succeeded', 'tool.failed')), 0) AS calls,
+         coalesce(sum(e.type = 'tool.failed'), 0) AS failures, max(e.ts) AS newest FROM scope e`,
+    )
+    .get(params) as { calls: number; failures: number; newest: string | null };
+  const files = db
+    .query(
+      `${from} SELECT json_extract(e.body, '$.payload.target') AS path, count(*) AS edits FROM scope e
+       WHERE e.type = 'tool.succeeded' AND json_extract(e.body, '$.payload.tool') IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
+         AND path IS NOT NULL AND path != '(outside repo)'
+       GROUP BY path ORDER BY edits DESC, path LIMIT ${MAX_FILES}`,
+    )
+    .all(params) as { path: string; edits: number }[];
+  return { stats: { ...counts, files }, newest };
+}
+
+function timeline(db: Database, from: string, params: Params, hidden: string[]): Timeline {
+  const rows = db
+    .query(
+      `${from} SELECT e.seq, e.body, e.identity, e.person, e.critical FROM scope e
+       WHERE e.type NOT IN (${hidden.map((t) => `'${t}'`).join(", ") || "''"}) ORDER BY e.ts DESC, e.seq DESC LIMIT ${MAX_TIMELINE + 1}`,
+    )
+    .all(params) as EventRow[];
+  return { events: rows.slice(0, MAX_TIMELINE).map(rowToEvent), truncated: rows.length > MAX_TIMELINE };
+}
+
+/**
+ * Events of one issue: own number, sessions on this issue, and PRs that link it next to others.
+ * CROSS JOIN fixes the join order: small side first. Left to the planner, both joins walk all events.
+ */
+const ISSUE_SCOPE = `
+  WITH hits(seq) AS (
+    SELECT seq FROM events WHERE issue = $n
+    UNION SELECT e.seq FROM sessions s CROSS JOIN events e ON e.session_id = s.session_id WHERE s.issue = $n
+    UNION SELECT e.seq FROM events e, json_each(e.body, '$.payload.linked_issues') l WHERE e.type IN ('pr.opened', 'pr.merged') AND l.value = $n
+  ), scope AS (
+    SELECT e.* FROM hits CROSS JOIN events e ON e.seq = hits.seq LEFT JOIN sessions s ON s.session_id = e.session_id
+    WHERE ($project IS NULL OR e.project = $project) AND (e.type IN ('pr.opened', 'pr.merged') OR ${EFFECTIVE_ISSUE} = $n)
+  )`;
+// an issue's history is about results; single failures only matter in the agent's own log (A6)
+const ISSUE_HIDDEN = ["tool.started", "tool.succeeded", "tool.failed", "session.idle", "session.ended"];
+
+export function issueDetail(db: Database, number: number, withTools: boolean, now = new Date()): IssueDetail | null {
+  const row = db.query("SELECT project, title, state, assignees, updated_at FROM issues WHERE number = ? ORDER BY updated_at DESC LIMIT 1").get(number) as {
+    project: string;
+    title: string;
+    state: "open" | "closed";
+    assignees: string;
+    updated_at: string;
+  } | null;
+  const params = { n: number, project: row?.project ?? null };
+  const sessions = (
+    db.query(`${SESSION_SELECT} WHERE s.issue = $n AND ($project IS NULL OR s.project = $project) ORDER BY s.last_seen DESC LIMIT ${MAX_SESSIONS}`).all(params) as SessionRow[]
+  ).map((s) => toSession(s, now));
+  const pulls = (
+    db
+      .query(
+        `${PULL_SELECT} WHERE ($project IS NULL OR project = $project)
+           AND EXISTS (SELECT 1 FROM json_each(pulls.linked_issues) WHERE value = $n) ORDER BY updated_at DESC, number DESC`,
+      )
+      .all(params) as PullRow[]
+  ).map(toPull);
+  const history = timeline(db, ISSUE_SCOPE, params, withTools ? [] : ISSUE_HIDDEN);
+  const { stats, newest } = toolStats(db, ISSUE_SCOPE, params);
+  if (!row && !sessions.length && !newest) return null;
+  return {
+    number,
+    issue: row && { project: row.project, title: row.title, state: row.state, assignees: JSON.parse(row.assignees) as string[] },
+    last_activity: latest(row?.updated_at, sessions[0]?.last_seen, pulls[0]?.updated_at, newest),
+    sessions,
+    pulls,
+    ...stats,
+    ...history,
+  };
+}
+
+const SESSION_SCOPE = "WITH scope AS (SELECT * FROM events WHERE session_id = $sid)";
+
+export function sessionDetail(db: Database, sessionId: string, withTools: boolean, now = new Date()): SessionDetail | null {
+  const row = db.query(`${SESSION_SELECT} WHERE s.session_id = ?`).get(sessionId) as SessionRow | null;
+  if (!row) return null;
+  const params = { sid: sessionId };
+  const select = (where: string, extra: Record<string, string> = {}): StoredEvent[] =>
+    (db.query(`${SESSION_SCOPE} SELECT seq, body, identity, person, critical FROM scope WHERE ${where}`).all({ ...params, ...extra }) as EventRow[]).map(rowToEvent);
+
+  let alert: SessionDetail["alert"] = null;
+  const event = row.needs_help === 1 ? select("type = 'alert.threshold' ORDER BY seq DESC LIMIT 1")[0] : undefined;
+  if (event?.type === "alert.threshold") {
+    const failures = select(
+      `type = 'tool.failed' AND ts >= $since AND coalesce(json_extract(body, '$.payload.is_interrupt'), 0) = 0
+         AND ($sig = '' OR json_extract(body, '$.payload.error_signature') = $sig) ORDER BY ts, seq LIMIT ${MAX_TIMELINE}`,
+      { since: new Date(Date.parse(event.ts) - event.payload.window_s * 1000).toISOString(), sig: event.payload.error_signature ?? "" },
+    );
+    alert = { event, failures: failures.filter((f) => f.type === "tool.failed") };
+  }
+  const title = row.issue
+    ? (db.query("SELECT title FROM issues WHERE project = ? AND number = ?").get(row.project, row.issue) as { title: string } | null)
+    : null;
+  return {
+    session: toSession(row, now),
+    issue_title: title?.title ?? null,
+    summaries: select("type = 'summary.published' ORDER BY seq DESC LIMIT 20").filter((e) => e.type === "summary.published"),
+    alert,
+    ...toolStats(db, SESSION_SCOPE, params).stats,
+    ...timeline(db, SESSION_SCOPE, params, withTools ? [] : ["tool.started", "tool.succeeded"]),
+  };
+}

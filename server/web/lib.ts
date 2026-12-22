@@ -1,5 +1,5 @@
 // Pure view logic for the dashboard (tested with bun test). Principle A6: exceptions, not every step.
-import type { PresenceRow, StoredEvent } from "@amp/shared";
+import { STALE_AFTER_MS, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type SessionDetail, type StoredEvent } from "@amp/shared";
 
 export type Issue = { number: number; title: string; state: string; assignees: string[] };
 
@@ -85,6 +85,12 @@ export function attention(presence: PresenceRow[], events: StoredEvent[]): Atten
   return out;
 }
 
+/** First line that says something: Bash errors start with "Exit code 1". */
+function errorLine(error: string): string {
+  const lines = error.split("\n").filter((l) => l.trim());
+  return (/^Exit code \d+$/.test(lines[0] ?? "") ? lines[1] : undefined) ?? lines[0] ?? "";
+}
+
 export function describe(e: StoredEvent): string {
   switch (e.type) {
     case "session.started":
@@ -98,7 +104,7 @@ export function describe(e: StoredEvent): string {
     case "tool.succeeded":
       return `${e.payload.tool}${e.payload.target ? ` ${e.payload.target}` : ""}`;
     case "tool.failed":
-      return `Fehler bei ${e.payload.tool}: ${e.payload.error.split("\n")[0]}`;
+      return `Fehler bei ${e.payload.tool}: ${errorLine(e.payload.error)}`;
     case "summary.published":
       return `Zusammenfassung: ${e.payload.done}`;
     case "decision.published":
@@ -201,8 +207,12 @@ export function relTime(iso: string, now = Date.now()): string {
   if (s < 60) return "gerade eben";
   if (s < 3600) return `vor ${Math.round(s / 60)} min`;
   if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
-  return `vor ${Math.round(s / 86400)} Tagen`;
+  const days = Math.round(s / 86400);
+  return days === 1 ? "vor 1 Tag" : `vor ${days} Tagen`;
 }
+
+/** "4 Tagen", "35 min" – for "seit …" and "liegt seit …". */
+export const duration = (iso: string, now = Date.now()): string => relTime(iso, now).replace("vor ", "");
 
 /** Repo for the sidebar: the most frequent project among recent events (a relay serves one team repo in Phase 1). */
 export function projectLabel(events: StoredEvent[]): { name: string; path: string } | null {
@@ -212,4 +222,82 @@ export function projectLabel(events: StoredEvent[]): { name: string; path: strin
   if (!top) return null;
   const parts = top.split("/");
   return { name: parts.at(-1)!, path: parts.length > 2 ? parts.slice(1).join("/") : top };
+}
+
+// ---- routes: the address decides the view, so every issue and agent session has a link ----
+export type Route = { view: "overview" | "log" | "setup" } | { view: "issues"; issue: number | null } | { view: "agent"; session: string };
+
+export function parseRoute(hash: string): Route {
+  if (hash === "#protokoll") return { view: "log" };
+  if (hash === "#verbinden") return { view: "setup" };
+  if (hash === "#issues") return { view: "issues", issue: null };
+  const issue = /^#issues\/([1-9]\d{0,8})$/.exec(hash);
+  if (issue) return { view: "issues", issue: Number(issue[1]) };
+  const agent = /^#agent\/([\w-]{1,100})$/.exec(hash);
+  if (agent) return { view: "agent", session: agent[1]! };
+  return { view: "overview" };
+}
+
+/** Link to GitHub, only for repos on github.com (project comes from the connector or the relay config). */
+export function githubUrl(project: string | undefined, kind: "issues" | "pull", number: number): string | null {
+  return project && /^github\.com\/[\w.-]+\/[\w.-]+$/.test(project) ? `https://${project}/${kind}/${number}` : null;
+}
+
+// ---- issue view (#33) ----
+export type IssueState = { kind: "needs_help" | "running" | "idle" | "stale" | "github" | "free" | "quiet"; text: string };
+
+export const isStale = (r: Pick<IssueRow, "agents" | "last_activity">, now = Date.now()) => r.agents.length === 0 && now - Date.parse(r.last_activity) > STALE_AFTER_MS;
+
+export const pullState = (p: PullInfo) => (p.state === "merged" ? "gemergt" : p.state === "closed" ? "geschlossen" : p.draft ? "Entwurf" : "offen");
+
+/** One word per issue: what the team needs to know first (agents, then left behind, then GitHub). */
+export function issueState(r: IssueRow, now = Date.now()): IssueState {
+  if (r.agents.some((a) => a.status === "needs_help")) return { kind: "needs_help", text: "braucht Hilfe" };
+  if (r.agents.some((a) => a.status === "running")) return { kind: "running", text: "in Arbeit" };
+  if (r.agents.length) return { kind: "idle", text: "Agent wartet" };
+  const pull = r.pull ? `PR #${r.pull.number} ${pullState(r.pull)}` : null;
+  if (isStale(r, now)) return { kind: "stale", text: `liegt seit ${duration(r.last_activity, now)}${pull ? ` · ${pull}` : ""}` };
+  if (pull) return { kind: "github", text: pull };
+  if (r.pushed_at) return { kind: "github", text: `gepusht ${relTime(r.pushed_at, now)}` };
+  if (!r.assignees.length) return { kind: "free", text: "ohne Bearbeiter" };
+  return { kind: "quiet", text: `zuletzt aktiv ${relTime(r.last_activity, now)}` };
+}
+
+export type IssueFilter = "all" | "active" | "stale" | "free";
+export const ISSUE_FILTERS: { id: IssueFilter; label: string }[] = [
+  { id: "all", label: "Alle" },
+  { id: "active", label: "In Arbeit" },
+  { id: "stale", label: "Liegen geblieben" },
+  { id: "free", label: "Ohne Bearbeiter" },
+];
+
+/** "In Arbeit" includes people without an agent: a fresh push or an open PR counts (A3). */
+export function matchesFilter(r: IssueRow, f: IssueFilter, now = Date.now()): boolean {
+  if (f === "active") return r.agents.length > 0 || (!isStale(r, now) && (r.pull !== null || r.pushed_at !== null));
+  if (f === "stale") return isStale(r, now);
+  if (f === "free") return !r.assignees.length && !r.agents.length;
+  return true;
+}
+
+/** Agents that need help first, then by latest activity. */
+export function sortIssues(rows: IssueRow[]): IssueRow[] {
+  const help = (r: IssueRow) => (r.agents.some((a) => a.status === "needs_help") ? 1 : 0);
+  return [...rows].sort((a, b) => help(b) - help(a) || Date.parse(b.last_activity) - Date.parse(a.last_activity) || b.number - a.number);
+}
+
+/** Branches used for an issue, open PRs first; the default branch says nothing about an issue. */
+export function issueBranches(d: Pick<IssueDetail, "pulls" | "sessions" | "events">): string[] {
+  const git = d.events.flatMap((e) => (e.type === "git.pushed" || e.type === "git.branch_created" ? [e.payload.branch] : []));
+  const pulls = [...d.pulls].sort((a, b) => Number(b.state === "open") - Number(a.state === "open"));
+  const all = [...pulls.map((p) => p.branch), ...d.sessions.map((s) => s.branch), ...git];
+  return [...new Set(all.filter((b): b is string => !!b && b !== "main" && b !== "master"))];
+}
+
+// ---- agent detail (#33) ----
+export function alertTitle(a: NonNullable<SessionDetail["alert"]>): string {
+  const n = Math.max(a.event.payload.count, a.failures.length);
+  const what = a.event.payload.rule === "same_error" ? `${n}× derselbe Fehler` : `${n} Fehler`;
+  const [first, last] = [a.failures[0], a.failures.at(-1)];
+  const min = first && last ? Math.round((Date.parse(last.ts) - Date.parse(first.ts)) / 60_000) : 0;
+  return min >= 1 ? `${what} in ${min} min` : what;
 }

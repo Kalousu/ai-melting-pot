@@ -14,20 +14,17 @@ import {
   projectLabel,
   mergeEvents,
   myIssues,
-  parseIssueInput,
+  parseRoute,
   relTime,
   type Issue,
   type IssueGroup,
+  type Route,
 } from "./lib.ts";
+import { Agent } from "./agent.tsx";
+import { Issues } from "./issues.tsx";
+import { Actor, api, AssignIssue, clock, Icon, isBad, IssueLink, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle } from "./ui.tsx";
 
 type Me = { person: string; name: string; last_visit_seq: number; head_seq: number };
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
-  if (res.status === 401) throw new Error("401");
-  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
-  return (await res.json()) as T;
-}
 
 /** Reads the feed after `after`, at most 20 pages (= MAX_EVENTS); `next_after` is the last seq read. */
 async function loadFeed(after: number): Promise<{ events: StoredEvent[]; next_after: number }> {
@@ -48,33 +45,26 @@ const HUMAN_LABEL: Record<string, string> = {
   "pr.merged": "hat einen PR gemergt",
   "issue.assigned": "Issue zugewiesen",
 };
-const STATUS_LABEL = { running: "läuft", idle: "wartet", needs_help: "braucht Hilfe" } as const;
-const SOURCE_LABEL: Record<string, string> = { prompt: "aus Auftrag", branch: "aus Branch", pr: "aus PR", manual: "manuell" };
 
-type View = "overview" | "log" | "setup";
-const VIEWS: { id: View; hash: string; label: string; icon: string }[] = [
+const VIEWS: { id: Route["view"]; hash: string; label: string; icon: string }[] = [
   { id: "overview", hash: "#", label: "Übersicht", icon: "M3 12h4l3-7 4 14 3-7h4" },
+  { id: "issues", hash: "#issues", label: "Issues", icon: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 11.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6" },
   { id: "log", hash: "#protokoll", label: "Protokoll", icon: "M5 7h14M5 12h14M5 17h9" },
   { id: "setup", hash: "#verbinden", label: "Agent verbinden", icon: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" },
 ];
-const viewFromHash = (h: string): View => VIEWS.find((v) => v.hash === h && h !== "#")?.id ?? "overview";
 
-function useView(): View {
-  const [view, setView] = useState<View>(() => viewFromHash(location.hash));
+function useRoute(): Route {
+  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
   useEffect(() => {
-    const on = () => setView(viewFromHash(location.hash));
+    const on = () => {
+      setRoute(parseRoute(location.hash));
+      scrollTo(0, 0);
+    };
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
-  return view;
+  return route;
 }
-
-const Icon = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d={d} />
-  </svg>
-);
-const issueLabel = (n: number | null, issues: Map<number, Issue>) => (n ? `#${n}${issues.get(n) ? ` ${issues.get(n)!.title}` : ""}` : "ohne Issue");
 
 function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -84,7 +74,8 @@ function App() {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [onlyMine, setOnlyMine] = useState(true);
   const [details, setDetails] = useState(false);
-  const view = useView();
+  const route = useRoute();
+  const view = route.view;
   const [live, setLive] = useState(false);
   const [tick, setTick] = useState(0);
   const [ready, setReady] = useState(false);
@@ -198,7 +189,7 @@ function App() {
   const hiddenGroups = useMemo(() => groupByIssue(fresh, issueMap).length - groups.length, [fresh, issueMap, groups]);
   const needs = useMemo(() => attention(presence, events), [presence, events]);
   const project = useMemo(() => projectLabel(events), [events]);
-  void tick;
+  const names = useMemo(() => new Map(presence.map((p) => [p.person, p.name])), [presence]);
 
   if (loggedOut) return <Login />;
   if (loadError)
@@ -251,7 +242,7 @@ function App() {
         )}
         <nav className="views" aria-label="Ansichten">
           {VIEWS.map((v) => (
-            <a key={v.id} className={view === v.id ? "nav on" : "nav"} href={v.hash} aria-current={view === v.id ? "page" : undefined}>
+            <a key={v.id} className={(view === "agent" ? "overview" : view) === v.id ? "nav on" : "nav"} href={v.hash} aria-current={view === v.id ? "page" : undefined}>
               <Icon d={v.icon} />
               {v.label}
             </a>
@@ -287,8 +278,12 @@ function App() {
                 {needs.map((n) => (
                   <div key={n.session_id} className="attn-row">
                     <strong>{n.name}</strong>
-                    <span className="who-mono">{n.identity}</span>
-                    <span>{issueLabel(n.issue, issueMap)}</span>
+                    <a className="who-mono" href={`#agent/${n.session_id}`}>
+                      {n.identity}
+                    </a>
+                    <span>
+                      <IssueLink n={n.issue} issues={issueMap} />
+                    </span>
                     <span className="what">{n.text}</span>
                   </div>
                 ))}
@@ -345,7 +340,10 @@ function App() {
                           {clock(e.ts)}
                         </time>
                         <span>
-                          <span className="who-mono">{e.identity ?? e.person ?? "GitHub"}</span> · <span className="text">{describe(e)}</span>
+                          <span className="who-mono">
+                            <Actor e={e} />
+                          </span>{" "}
+                          · <span className="text">{describe(e)}</span>
                         </span>
                       </li>
                     ))}
@@ -368,9 +366,7 @@ function App() {
             </header>
             <div className="section-head">
               <span className="spacer" />
-              <label className="chk">
-                <input type="checkbox" checked={details} onChange={(e) => setDetails(e.target.checked)} /> einzelne Werkzeugaufrufe
-              </label>
+              <ToolsToggle on={details} set={setDetails} />
             </div>
             <div className="glass log-card">
               <ul className="log">
@@ -379,8 +375,10 @@ function App() {
                     <time dateTime={e.ts} title={e.ts}>
                       {relTime(e.ts)}
                     </time>
-                    <span className="actor">{e.identity ?? e.person ?? "GitHub"}</span>
-                    <span className="issue">{e.issue ? `#${e.issue}` : ""}</span>
+                    <span className="actor">
+                      <Actor e={e} />
+                    </span>
+                    <span className="issue">{e.issue && <a href={`#issues/${e.issue}`}>#{e.issue}</a>}</span>
                     <span className="text">{describe(e)}</span>
                   </li>
                 ))}
@@ -388,6 +386,9 @@ function App() {
             </div>
           </>
         )}
+
+        {route.view === "issues" && <Issues selected={route.issue} names={names} live={{ events, tick }} badge={liveBadge} />}
+        {route.view === "agent" && <Agent key={route.session} id={route.session} me={me.person} live={{ events, tick }} onAssigned={loadPresence} />}
 
         {view === "setup" && (
           <>
@@ -413,10 +414,6 @@ function App() {
   );
 }
 
-const isBad = (e: StoredEvent) => e.type.startsWith("alert") || e.type === "tool.failed";
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-const since = (iso: string) => `seit ${relTime(iso).replace("vor ", "")}`;
-
 function PresenceList({ presence, issues, me, onAssigned }: { presence: PresenceRow[]; issues: Map<number, Issue>; me: string; onAssigned: () => void }) {
   if (!presence.length) return <p className="empty">Noch niemand freigeschaltet.</p>;
   return (
@@ -436,9 +433,12 @@ function PresenceList({ presence, issues, me, onAssigned }: { presence: Presence
                 <span className={`st ${a.status}`}>{STATUS_LABEL[a.status]}</span>
                 <span className="since">{since(a.since)}</span>
               </div>
-              <div className="issue">{issueLabel(a.issue, issues)}</div>
+              <div className="issue">
+                <IssueLink n={a.issue} issues={issues} />
+              </div>
               <div className="meta">
-                {[a.identity, a.issue_source ? SOURCE_LABEL[a.issue_source] ?? a.issue_source : null, a.branch].filter(Boolean).join(" · ")}
+                <a href={`#agent/${a.session_id}`}>{a.identity}</a>
+                {[a.issue_source ? SOURCE_LABEL[a.issue_source] ?? a.issue_source : null, a.branch].filter(Boolean).map((x) => ` · ${x}`)}
               </div>
               {p.person === me && (
                 <div className="assign">
@@ -455,7 +455,12 @@ function PresenceList({ presence, issues, me, onAssigned }: { presence: Presence
               </div>
               <div className="issue">
                 {HUMAN_LABEL[p.human_activity.kind] ?? p.human_activity.kind}
-                {p.human_activity.issue ? ` · ${issueLabel(p.human_activity.issue, issues)}` : ""}
+                {p.human_activity.issue && (
+                  <>
+                    {" · "}
+                    <IssueLink n={p.human_activity.issue} issues={issues} />
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -465,67 +470,11 @@ function PresenceList({ presence, issues, me, onAssigned }: { presence: Presence
   );
 }
 
-function AssignIssue({ sessionId, current, onDone }: { sessionId: string; current: number | null; onDone: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [val, setVal] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  if (!open)
-    return (
-      <button
-        className="link"
-        onClick={() => {
-          setVal(current ? String(current) : "");
-          setErr(null);
-          setOpen(true);
-        }}
-      >
-        {current ? "ändern" : "Issue zuordnen"}
-      </button>
-    );
-  return (
-    <form
-      className="inline"
-      onSubmit={(e) => {
-        e.preventDefault();
-        // a typo must never silently remove a correct mapping (#13)
-        const parsed = parseIssueInput(val);
-        if (!parsed.ok) {
-          setErr("Bitte nur eine Issue-Nummer eingeben, z. B. 42. Leer lassen entfernt die Zuordnung.");
-          return;
-        }
-        setBusy(true);
-        setErr(null);
-        api(`/api/sessions/${sessionId}/issue`, { method: "POST", body: JSON.stringify({ issue: parsed.issue }) })
-          .then(() => {
-            setOpen(false);
-            onDone();
-          })
-          .catch((x: Error) => setErr(x.message === "401" ? "Du bist nicht mehr angemeldet. Bitte lade die Seite neu." : `Zuordnung nicht gespeichert (${x.message}).`))
-          .finally(() => setBusy(false));
-      }}
-    >
-      <input aria-label="Issue-Nummer" aria-invalid={err ? true : undefined} value={val} onChange={(e) => setVal(e.target.value)} placeholder="#42" size={5} />
-      <button type="submit" disabled={busy}>
-        OK
-      </button>
-      <button type="button" className="link small" onClick={() => setOpen(false)}>
-        Abbrechen
-      </button>
-      {err && (
-        <span className="bad field-error" role="alert">
-          {err}
-        </span>
-      )}
-    </form>
-  );
-}
-
 function GroupCard({ g }: { g: IssueGroup }) {
   return (
     <article className={g.alerts.length ? "glass card group has-alert" : "glass card group"}>
       <div className="g-head">
-        <span className="num">{g.issue ? `#${g.issue}` : "Ohne Issue"}</span>
+        <span className="num">{g.issue ? <a href={`#issues/${g.issue}`}>#{g.issue}</a> : "Ohne Issue"}</span>
         {g.title && <span className="title">{g.title}</span>}
         <span className="people">{g.people.join(", ")}</span>
       </div>
@@ -538,25 +487,7 @@ function GroupCard({ g }: { g: IssueGroup }) {
       ))}
       {g.summaries.map((e) =>
         e.type === "summary.published" ? (
-          <div key={e.seq} className="summary">
-            <div className="meta">
-              Zusammenfassung · {e.identity} · {relTime(e.ts)}
-            </div>
-            <div className="parts">
-              <div className="done">
-                <h3>Erledigt</h3>
-                <p>{e.payload.done}</p>
-              </div>
-              <div>
-                <h3>Offen</h3>
-                <p>{e.payload.open || "–"}</p>
-              </div>
-              <div className="next">
-                <h3>Nächster Schritt</h3>
-                <p>{e.payload.next_step || "–"}</p>
-              </div>
-            </div>
-          </div>
+          <Summary key={e.seq} e={e} meta={<>Zusammenfassung · <Actor e={e} /> · {relTime(e.ts)}</>} />
         ) : null,
       )}
       {g.highlights.map((e) => (

@@ -1,11 +1,32 @@
 import { describe, expect, test } from "bun:test";
-import { SCHEMA_VERSION, type ClientEvent, type StoredEvent } from "@amp/shared";
+import { SCHEMA_VERSION, type ClientEvent, type IssueRow, type SessionDetail, type StoredEvent } from "@amp/shared";
 import { addPerson, createIdentity, identityByToken } from "../auth.ts";
 import { createApp, type WsData } from "../app.ts";
 import { loadConfig } from "../config.ts";
 import { openDb } from "../db.ts";
 import { appendEvents } from "../store.ts";
-import { attention, feedStart, groupByIssue, identityAction, loadErrorText, loginNotice, logEntries, mergeEvents, myIssues, parseIssueInput, projectLabel } from "../../web/lib.ts";
+import {
+  alertTitle,
+  attention,
+  feedStart,
+  githubUrl,
+  groupByIssue,
+  identityAction,
+  issueBranches,
+  issueState,
+  loadErrorText,
+  loginNotice,
+  logEntries,
+  matchesFilter,
+  mergeEvents,
+  myIssues,
+  parseIssueInput,
+  parseRoute,
+  projectLabel,
+  relTime,
+  describe as describeEvent,
+  sortIssues,
+} from "../../web/lib.ts";
 import { FONT_FILES, buildAssets } from "./assets.ts";
 import { dashboardRoutes, type Fetch } from "./routes.ts";
 
@@ -325,5 +346,76 @@ describe("view logic (A6)", () => {
     expect(mergeEvents(once, [])).toBe(once);
     // cap keeps the newest
     expect(mergeEvents([a!, b!], [c!, d!], 3).map((x) => x.seq)).toEqual([b!.seq, c!.seq, d!.seq]);
+  });
+});
+
+describe("issue view and agent detail (#33)", () => {
+  const NOW = Date.parse("2026-12-12T12:00:00.000Z");
+  const ago = (h: number) => new Date(NOW - h * 3600_000).toISOString();
+  const row = (number: number, over: Partial<IssueRow> = {}): IssueRow => ({ project: "github.com/t/r", number, title: "", assignees: ["katrin"], last_activity: ago(1), pushed_at: null, agents: [], pull: null, ...over });
+  const agent = (status: "running" | "idle" | "needs_help") => ({ session_id: "s", identity: "katrin-x", person: "katrin", name: "Katrin", status });
+  const pull = { number: 7, title: "", branch: "b", state: "open" as const, draft: false, updated_at: ago(1) };
+
+  test("addresses: every issue and session has a link, anything else is the overview", () => {
+    expect(parseRoute("#issues")).toEqual({ view: "issues", issue: null });
+    expect(parseRoute("#issues/42")).toEqual({ view: "issues", issue: 42 });
+    expect(parseRoute("#agent/ab-12_c")).toEqual({ view: "agent", session: "ab-12_c" });
+    expect(parseRoute("#protokoll")).toEqual({ view: "log" });
+    for (const other of ["", "#", "#issues/0", "#issues/x", "#agent/", "#agent/../x", "#nope"]) expect(parseRoute(other), other).toEqual({ view: "overview" });
+  });
+
+  test("one state per issue: help, agents, left behind, GitHub, nobody", () => {
+    const text = (r: IssueRow) => issueState(r, NOW).text;
+    expect(text(row(1, { agents: [agent("running"), agent("needs_help")] }))).toBe("braucht Hilfe");
+    expect(text(row(1, { agents: [agent("idle"), agent("running")], pull }))).toBe("in Arbeit");
+    expect(text(row(1, { agents: [agent("idle")], last_activity: ago(100) }))).toBe("Agent wartet");
+    expect(text(row(1, { last_activity: ago(96) }))).toBe("liegt seit 4 Tagen");
+    expect(text(row(1, { last_activity: ago(96), pull }))).toBe("liegt seit 4 Tagen · PR #7 offen");
+    expect(text(row(1, { pull: { ...pull, draft: true }, pushed_at: ago(2) }))).toBe("PR #7 Entwurf");
+    expect(text(row(1, { pushed_at: ago(2) }))).toBe("gepusht vor 2 h");
+    expect(text(row(1, { assignees: [] }))).toBe("ohne Bearbeiter");
+    expect(text(row(1))).toBe("zuletzt aktiv vor 1 h");
+  });
+
+  test("filters: people without an agent count as working (A3); help first, then newest", () => {
+    const rows = [row(1, { last_activity: ago(96), assignees: [] }), row(2, { pushed_at: ago(2), last_activity: ago(2) }), row(3, { agents: [agent("needs_help")], last_activity: ago(1.5) }), row(4)];
+    const pick = (f: Parameters<typeof matchesFilter>[1]) => rows.filter((r) => matchesFilter(r, f, NOW)).map((r) => r.number);
+    expect(pick("all")).toEqual([1, 2, 3, 4]);
+    expect(pick("active")).toEqual([2, 3]);
+    expect(pick("stale")).toEqual([1]);
+    expect(pick("free")).toEqual([1]);
+    expect(sortIssues(rows).map((r) => r.number)).toEqual([3, 4, 2, 1]);
+  });
+
+  test("branches of an issue: open PR first, no default branch, no duplicates", () => {
+    const s = { session_id: "s", identity: "", person: "", name: "", project: "", issue: 1, issue_source: null, status: "idle" as const, since: "", last_seen: "" };
+    expect(
+      issueBranches({ pulls: [{ ...pull, state: "closed", branch: "old" }, { ...pull, branch: "new" }], sessions: [{ ...s, branch: "main" }, { ...s, branch: "new" }, { ...s, branch: "wip" }], events: [] }),
+    ).toEqual(["new", "old", "wip"]);
+  });
+
+  test("links only go to github.com repos", () => {
+    expect(githubUrl("github.com/t/r", "issues", 42)).toBe("https://github.com/t/r/issues/42");
+    for (const bad of [undefined, "gitlab.com/t/r", "github.com/t", "javascript:alert(1)//github.com/t/r", "github.com/t/r/../x"]) expect(githubUrl(bad, "pull", 1), bad).toBeNull();
+  });
+
+  test("warning title: how often and over which time", () => {
+    const f = (min: number) => stored({ ...ev("s", "tool.failed", {}), ts: ago(min / 60) }) as Extract<StoredEvent, { type: "tool.failed" }>;
+    const event = (rule: string) => stored(ev("s", "alert.threshold" as never, { rule, count: 3, window_s: 900, target_session: "s" })) as NonNullable<SessionDetail["alert"]>["event"];
+    expect(alertTitle({ event: event("same_error"), failures: [f(9), f(6), f(3)] })).toBe("3× derselbe Fehler in 6 min");
+    expect(alertTitle({ event: event("same_error"), failures: [f(9), f(6), f(3), f(1)] })).toBe("4× derselbe Fehler in 8 min");
+    expect(alertTitle({ event: event("error_burst"), failures: [] })).toBe("3 Fehler");
+  });
+
+  test("errors show the line that says something, not only the exit code", () => {
+    const text = (error: string) => describeEvent(stored(ev("s", "tool.failed", { tool: "Bash", tool_use_id: "1", error, error_signature: "s", detected_by: "hook" })));
+    expect(text("Exit code 1\n\nexpect(received).toBe(expected)")).toBe("Fehler bei Bash: expect(received).toBe(expected)");
+    expect(text("Exit code 2")).toBe("Fehler bei Bash: Exit code 2");
+    expect(text("String to replace not found")).toBe("Fehler bei Bash: String to replace not found");
+  });
+
+  test("relative days read as German", () => {
+    expect(relTime(ago(24), NOW)).toBe("vor 1 Tag");
+    expect(relTime(ago(48), NOW)).toBe("vor 2 Tagen");
   });
 });

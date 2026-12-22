@@ -38,6 +38,12 @@ const ingestGh = (m: { event: DraftEvent; person: string | null }[]) => m.forEac
 ingestGh(issueEvents(ctx, { number: 42, title: "Login mit GitHub", state: "open", assignees: [{ login: "demo-anna" }], updated_at: at(180) }));
 ingestGh(issueEvents(ctx, { number: 51, title: "Warenkorb-API", state: "open", assignees: [{ login: "demo-ben" }], updated_at: at(170) }));
 ingestGh(issueEvents(ctx, { number: 57, title: "Suche beschleunigen", state: "open", assignees: [{ login: "demo-cem" }], updated_at: at(160) }));
+// states of the issue view (#33): left behind, nobody on it, pushed without an agent
+const DAY = 24 * 60;
+ingestGh(issueEvents(ctx, { number: 49, title: "Passwort zurücksetzen", state: "open", assignees: [], updated_at: at(9 * DAY) }));
+ingestGh(issueEvents(ctx, { number: 58, title: "Rabattcodes", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(4 * DAY) }));
+ingestGh(issueEvents(ctx, { number: 64, title: "Fehlerseite 404", state: "open", assignees: [], updated_at: at(DAY) }));
+ingestGh(issueEvents(ctx, { number: 66, title: "Produktbilder lazy laden", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(300) }));
 ingestGh(issueEvents(ctx, { number: 60, title: "Checkout-Seite", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(150) }));
 
 let n = 0;
@@ -48,6 +54,9 @@ const tools = (sid: string, minAgo: number, issue: number, files: string[]) =>
   files.flatMap((f, i) => [ev(sid, minAgo - i, "tool.succeeded", { tool: "Edit", tool_use_id: crypto.randomUUID(), target: f }, issue)]);
 
 app.ingest(app.ctx, ids["demo-anna"]!, [
+  ev("demo-s-anna-old", 26 * 60, "session.started", { source: "startup", branch: "42-login-github" }),
+  ev("demo-s-anna-old", 25 * 60, "summary.published", { done: "Ablauf für den Login skizziert", open: "OAuth-App fehlt", next_step: "OAuth-App anlegen", branch: "42-login-github" }, 42),
+  ev("demo-s-anna-old", 25 * 60, "session.ended", { reason: "other" }),
   ev("demo-s-anna", 95, "session.started", { source: "startup", branch: "42-login-github" }),
   ...tools("demo-s-anna", 90, 42, ["src/auth/github.ts", "src/auth/github.ts", "src/auth/session.ts", "src/routes/login.ts"]),
   ev("demo-s-anna", 60, "summary.published", { done: "GitHub-OAuth eingebaut, Session-Cookie gesetzt", open: "Logout fehlt noch", next_step: "Logout und Tests", branch: "42-login-github" }, 42),
@@ -64,7 +73,8 @@ app.ingest(app.ctx, ids["demo-cem"]!, [
   ...tools("demo-s-cem", 15, 57, ["search/index.ts"]),
 ]);
 ingestGh(pushEvent(ctx, { ref: "refs/heads/60-checkout", after: "c".repeat(40), commits: [{}, {}, {}], sender: { login: "demo-dana" }, head_commit: { timestamp: at(25) } }));
+ingestGh(pushEvent(ctx, { ref: "refs/heads/66-lazy-images", after: "d".repeat(40), commits: [{}], sender: { login: "demo-dana" }, head_commit: { timestamp: at(120) } }));
 ingestGh(
-  pullEvents(ctx, { number: 61, title: "Checkout-Seite", body: "Closes #60", state: "open", html_url: "https://github.com/demo-team/shop/pull/61", head: { ref: "60-checkout" }, user: { login: "demo-dana" }, created_at: at(12), updated_at: at(12) }),
+  pullEvents(ctx, { number: 61, title: "Checkout-Seite", body: "Closes #60", state: "open", draft: true, html_url: "https://github.com/demo-team/shop/pull/61", head: { ref: "60-checkout" }, user: { login: "demo-dana" }, created_at: at(12), updated_at: at(12) }),
 );
 console.log(`seeded ${(db.query("SELECT count(*) AS n FROM events").get() as { n: number }).n} events into ${cfg.dbPath}; login e.g. /auth/dev?login=demo-anna (${getPersonByLogin(db, "demo-anna")?.name})`);

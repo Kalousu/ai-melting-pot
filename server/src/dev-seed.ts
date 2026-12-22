@@ -44,6 +44,10 @@ ingestGh(issueEvents(ctx, { number: 49, title: "Passwort zurücksetzen", state: 
 ingestGh(issueEvents(ctx, { number: 58, title: "Rabattcodes", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(4 * DAY) }));
 ingestGh(issueEvents(ctx, { number: 64, title: "Fehlerseite 404", state: "open", assignees: [], updated_at: at(DAY) }));
 ingestGh(issueEvents(ctx, { number: 66, title: "Produktbilder lazy laden", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(300) }));
+ingestGh(issueEvents(ctx, { number: 38, title: "Newsletter-Anmeldung", state: "closed", assignees: [{ login: "demo-cem" }], closed_at: at(2 * DAY), updated_at: at(2 * DAY) }));
+ingestGh(
+  pullEvents(ctx, { number: 45, title: "Newsletter-Anmeldung", body: "Closes #38", state: "closed", merged_at: at(2 * DAY), html_url: "https://github.com/demo-team/shop/pull/45", head: { ref: "38-newsletter" }, user: { login: "demo-cem" }, created_at: at(3 * DAY), updated_at: at(2 * DAY) }),
+);
 ingestGh(issueEvents(ctx, { number: 60, title: "Checkout-Seite", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(150) }));
 
 let n = 0;

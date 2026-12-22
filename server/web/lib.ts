@@ -1,5 +1,5 @@
 // Pure view logic for the dashboard (tested with bun test). Principle A6: exceptions, not every step.
-import { STALE_AFTER_MS, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type SessionDetail, type StoredEvent } from "@amp/shared";
+import { STALE_AFTER_MS, type ClosedIssueRow, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type SessionDetail, type StoredEvent } from "@amp/shared";
 
 export type Issue = { number: number; title: string; state: string; assignees: string[] };
 
@@ -263,16 +263,19 @@ export function issueState(r: IssueRow, now = Date.now()): IssueState {
   return { kind: "quiet", text: `zuletzt aktiv ${relTime(r.last_activity, now)}` };
 }
 
-export type IssueFilter = "all" | "active" | "stale" | "free";
+export const closedText = (r: ClosedIssueRow, now = Date.now()) => `geschlossen ${relTime(r.closed_at, now)}${r.pull ? ` · PR #${r.pull.number} gemergt` : ""}`;
+
+export type IssueFilter = "open" | "active" | "stale" | "free" | "closed";
 export const ISSUE_FILTERS: { id: IssueFilter; label: string }[] = [
-  { id: "all", label: "Alle" },
+  { id: "open", label: "Offen" },
   { id: "active", label: "In Arbeit" },
   { id: "stale", label: "Liegen geblieben" },
   { id: "free", label: "Ohne Bearbeiter" },
+  { id: "closed", label: "Geschlossen" },
 ];
 
-/** "In Arbeit" includes people without an agent: a fresh push or an open PR counts (A3). */
-export function matchesFilter(r: IssueRow, f: IssueFilter, now = Date.now()): boolean {
+/** For open issues; closed ones are a list of their own. "In Arbeit" includes people without an agent: a fresh push or an open PR counts (A3). */
+export function matchesFilter(r: IssueRow, f: Exclude<IssueFilter, "closed">, now = Date.now()): boolean {
   if (f === "active") return r.agents.length > 0 || (!isStale(r, now) && (r.pull !== null || r.pushed_at !== null));
   if (f === "stale") return isStale(r, now);
   if (f === "free") return !r.assignees.length && !r.agents.length;

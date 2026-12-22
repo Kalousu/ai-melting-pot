@@ -1,7 +1,8 @@
 // Issue view (#33, requirement 2): who works on what, branch, PR, last activity, left behind?
 import { useEffect, useMemo, useState } from "react";
-import type { IssueDetail, IssueRow, StoredEvent } from "@amp/shared";
+import type { ClosedIssueRow, IssueDetail, IssueRow, StoredEvent } from "@amp/shared";
 import {
+  closedText,
   describe,
   duration,
   githubUrl,
@@ -22,12 +23,25 @@ const unique = (xs: string[]) => [...new Set(xs)];
 
 export function Issues({ selected, names, live, badge }: { selected: number | null; names: Map<string, string>; live: Live; badge: React.ReactNode }) {
   const { data, error, load, refresh } = useLive<IssueRow[]>("/api/issues/open");
-  const [filter, setFilter] = useState<IssueFilter>("all");
+  const closed = useLive<ClosedIssueRow[]>("/api/issues/closed");
+  const [filter, setFilter] = useState<IssueFilter>("open");
   const head = live.events.at(-1)?.seq;
   useEffect(refresh, [refresh, head, live.tick]);
+  const lastGithub = useMemo(() => live.events.findLast((e) => e.type === "issue.closed" || e.type === "pr.merged")?.seq, [live.events]);
+  useEffect(closed.refresh, [closed.refresh, lastGithub, live.tick]);
 
   const rows = useMemo(() => sortIssues(data ?? []), [data]);
-  const shown = rows.filter((r) => matchesFilter(r, filter));
+  const nameOf = (login: string) => names.get(login) ?? login;
+  const shown =
+    filter === "closed"
+      ? (closed.data ?? []).map((r) => ({ number: r.number, title: r.title, kind: "closed", text: closedText(r), who: r.assignees.map(nameOf) }))
+      : rows
+          .filter((r) => matchesFilter(r, filter))
+          .map((r) => {
+            const { kind, text } = issueState(r);
+            return { number: r.number, title: r.title, kind, text, who: unique(r.agents.length ? r.agents.map((a) => a.name) : r.assignees.map(nameOf)) };
+          });
+  const count = (f: IssueFilter) => (f === "closed" ? closed.data?.length : rows.filter((r) => matchesFilter(r, f)).length);
   const stale = rows.filter((r) => isStale(r)).length;
   return (
     <>
@@ -44,7 +58,7 @@ export function Issues({ selected, names, live, badge }: { selected: number | nu
         {badge}
       </header>
       <div className={selected ? "issue-cols has-detail" : "issue-cols"}>
-        <section className="issue-list" aria-label="Offene Issues">
+        <section className="issue-list" aria-label="Issue-Liste">
           {!data ? (
             <LoadProblem error={error} unknown="" retry={load} />
           ) : (
@@ -52,31 +66,31 @@ export function Issues({ selected, names, live, badge }: { selected: number | nu
               <div className="chips" role="group" aria-label="Filter">
                 {ISSUE_FILTERS.map((f) => (
                   <button key={f.id} className="chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-                    {f.label} <span className="n">{rows.filter((r) => matchesFilter(r, f.id)).length}</span>
+                    {f.label} <span className="n">{count(f.id)}</span>
                   </button>
                 ))}
               </div>
-              {shown.length === 0 && <p className="empty">{rows.length ? "Kein Issue passt zu diesem Filter." : "Keine offenen Issues."}</p>}
+              {filter === "closed" && !closed.data && <LoadProblem error={closed.error} unknown="" retry={closed.load} />}
+              {filter === "closed" && closed.data && <p className="hint">In den letzten 14 Tagen geschlossen.</p>}
+              {shown.length === 0 && (filter !== "closed" || closed.data) && (
+                <p className="empty">{filter === "closed" ? "Keine." : rows.length ? "Kein Issue passt zu diesem Filter." : "Keine offenen Issues."}</p>
+              )}
               {shown.length > 0 && (
                 <ul className="glass irows">
-                  {shown.map((r) => {
-                    const state = issueState(r);
-                    const who = unique(r.agents.length ? r.agents.map((a) => a.name) : r.assignees.map((l) => names.get(l) ?? l));
-                    return (
-                      <li key={r.number}>
-                        <a className="irow" href={`#issues/${r.number}`} aria-current={selected === r.number ? "true" : undefined}>
-                          <span className="top">
-                            <span className="num">#{r.number}</span>
-                            <span className="title">{r.title}</span>
-                          </span>
-                          <span className="bottom">
-                            <span className={`st ${state.kind}`}>{state.text}</span>
-                            <span className="who">{who.join(", ") || "niemand"}</span>
-                          </span>
-                        </a>
-                      </li>
-                    );
-                  })}
+                  {shown.map((r) => (
+                    <li key={r.number}>
+                      <a className="irow" href={`#issues/${r.number}`} aria-current={selected === r.number ? "true" : undefined}>
+                        <span className="top">
+                          <span className="num">#{r.number}</span>
+                          <span className="title">{r.title}</span>
+                        </span>
+                        <span className="bottom">
+                          <span className={`st ${r.kind}`}>{r.text}</span>
+                          <span className="who">{r.who.join(", ") || "niemand"}</span>
+                        </span>
+                      </a>
+                    </li>
+                  ))}
                 </ul>
               )}
             </>

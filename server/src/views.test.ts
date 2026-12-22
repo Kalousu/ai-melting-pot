@@ -5,7 +5,7 @@ import { createApp } from "./app.ts";
 import { openDb } from "./db.ts";
 import { issueEvents, pullEvents, pushEvent, type Mapped } from "./github/map.ts";
 import { assignIssueManually } from "./rules/issue-mapping.ts";
-import { issueDetail, openIssues, sessionDetail } from "./views.ts";
+import { closedIssues, issueDetail, openIssues, sessionDetail } from "./views.ts";
 
 const NOW = new Date("2026-12-12T12:00:00.000Z");
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -65,6 +65,34 @@ describe("open issues (#33)", () => {
     s.send(s.katrin, start("ended", 300, "42-login"), ev("ended", 299, "session.ended", { reason: "other" }));
     s.send(s.kevin, start("silent", 200, "42-login"));
     expect(openIssues(s.db, NOW)[0]).toMatchObject({ pull: null, agents: [], last_activity: ago(200) });
+  });
+});
+
+describe("recently closed issues (#33)", () => {
+  test("last 14 days by closing time, newest first, with the merged PR", () => {
+    const s = setup();
+    const closed = (number: number, min: number, over: object = {}) => s.issue(number, `T${number}`, min, { state: "closed", closed_at: ago(min), ...over });
+    closed(1, 13 * DAY, { assignees: [{ login: "kevin" }] });
+    closed(2, 60);
+    closed(3, 15 * DAY);
+    closed(4, 20 * DAY, { updated_at: ago(5) }); // closed long ago, commented just now
+    s.issue(5, "Open", 60);
+    s.pull(70, "Closes #2", 90, { state: "closed", merged_at: ago(60), updated_at: ago(60) });
+    s.pull(71, "Closes #1", 13 * DAY, { state: "closed" }); // not merged
+    expect(closedIssues(s.db, NOW)).toMatchObject([
+      { number: 2, closed_at: ago(60), assignees: [], pull: { number: 70, state: "merged" } },
+      { number: 1, closed_at: ago(13 * DAY), assignees: ["kevin"], pull: null },
+    ]);
+  });
+
+  test("a reopened issue is open again; closed twice counts once with the later time", () => {
+    const s = setup();
+    s.issue(1, "A", 300, { state: "closed", closed_at: ago(300) });
+    s.issue(1, "A", 200);
+    expect(closedIssues(s.db, NOW)).toEqual([]);
+    s.issue(1, "A", 100, { state: "closed", closed_at: ago(100) });
+    expect(closedIssues(s.db, NOW)).toMatchObject([{ number: 1, closed_at: ago(100) }]);
+    expect(openIssues(s.db, NOW)).toEqual([]);
   });
 });
 

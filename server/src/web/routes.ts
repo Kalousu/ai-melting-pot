@@ -18,7 +18,7 @@ import type { Config } from "../config.ts";
 import { HttpError, error, json, readJson } from "../http.ts";
 import { issueMappingRate } from "../maintenance.ts";
 import { presence } from "../presence.ts";
-import { issueDetail, openIssues, sessionDetail } from "../views.ts";
+import { closedIssues, issueDetail, openIssues, sessionDetail } from "../views.ts";
 import { assignIssueManually } from "../rules/issue-mapping.ts";
 import type { DashboardServerMessage } from "@amp/shared";
 
@@ -146,6 +146,10 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
     if (p === "/api/issues/open" && req.method === "GET") {
       me(req);
       return json(openIssues(db, app.ctx.now()));
+    }
+    if (p === "/api/issues/closed" && req.method === "GET") {
+      me(req);
+      return json(closedIssues(db, app.ctx.now()));
     }
     const withTools = url.searchParams.get("tools") === "1";
     const oneIssue = /^\/api\/issues\/([1-9]\d{0,8})$/.exec(p);

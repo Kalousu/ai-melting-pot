@@ -2,7 +2,9 @@
 // All of them are derived from events, sessions, issues and pulls; nothing is stored here.
 import type { Database } from "bun:sqlite";
 import {
+  CLOSED_WINDOW_MS,
   STALE_AFTER_MS,
+  type ClosedIssueRow,
   type IssueDetail,
   type IssueRow,
   type PullInfo,
@@ -43,6 +45,16 @@ function latest(...ts: (string | null | undefined)[]): string | null {
  */
 const EFFECTIVE_ISSUE = "CASE WHEN s.issue_source = 'manual' THEN s.issue ELSE coalesce(e.issue, s.issue) END";
 
+const issueKey = (project: string, number: number) => `${project}#${number}`;
+
+/** Newest PR in this state per linked issue. */
+function pullsByIssue(db: Database, state: PullInfo["state"]): Map<string, PullInfo> {
+  const out = new Map<string, PullInfo>();
+  const rows = db.query(`${PULL_SELECT.replace("SELECT", "SELECT project,")} WHERE state = ? ORDER BY updated_at`).all(state) as (PullRow & { project: string })[];
+  for (const { project, ...row } of rows) for (const n of JSON.parse(row.linked_issues) as number[]) out.set(issueKey(project, n), toPull(row));
+  return out;
+}
+
 export function openIssues(db: Database, now = new Date()): IssueRow[] {
   const issues = db.query("SELECT project, number, title, assignees, updated_at FROM issues WHERE state = 'open' ORDER BY number DESC LIMIT 500").all() as {
     project: string;
@@ -51,7 +63,7 @@ export function openIssues(db: Database, now = new Date()): IssueRow[] {
     assignees: string;
     updated_at: string;
   }[];
-  const key = (project: string, number: number) => `${project}#${number}`;
+  const key = issueKey;
 
   const agents = new Map<string, IssueRow["agents"]>();
   const active = db
@@ -73,11 +85,7 @@ export function openIssues(db: Database, now = new Date()): IssueRow[] {
     .all(new Date(now.getTime() - STALE_AFTER_MS).toISOString()) as { project: string; issue: number; ts: string }[])
     pushed.set(key(r.project, r.issue), r.ts);
 
-  const pulls = new Map<string, PullInfo>(); // newest open PR per issue
-  for (const r of db.query(`${PULL_SELECT.replace("SELECT", "SELECT project,")} WHERE state = 'open' ORDER BY updated_at`).all() as (PullRow & { project: string })[]) {
-    const { project, ...row } = r;
-    for (const n of JSON.parse(row.linked_issues) as number[]) pulls.set(key(project, n), toPull(row));
-  }
+  const pulls = pullsByIssue(db, "open");
 
   // by seq (index), because outbox replays and polling can store older events late: look at a few and take the newest
   const lastEvent = db.query(
@@ -100,6 +108,19 @@ export function openIssues(db: Database, now = new Date()): IssueRow[] {
       pull,
     };
   });
+}
+
+/** What was finished lately. The time comes from the close event: updated_at also moves with later comments. */
+export function closedIssues(db: Database, now = new Date()): ClosedIssueRow[] {
+  const rows = db
+    .query(
+      `SELECT i.project, i.number, i.title, i.assignees, max(e.ts) AS closed_at
+       FROM events e JOIN issues i ON i.project = e.project AND i.number = e.issue AND i.state = 'closed'
+       WHERE e.type = 'issue.closed' AND e.ts >= ? GROUP BY i.project, i.number ORDER BY closed_at DESC, i.number DESC LIMIT 200`,
+    )
+    .all(new Date(now.getTime() - CLOSED_WINDOW_MS).toISOString()) as (Omit<ClosedIssueRow, "assignees" | "pull"> & { assignees: string })[];
+  const merged = pullsByIssue(db, "merged");
+  return rows.map((r) => ({ ...r, assignees: JSON.parse(r.assignees) as string[], pull: merged.get(issueKey(r.project, r.number)) ?? null }));
 }
 
 type Params = Record<string, string | number | null>;

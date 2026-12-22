@@ -152,6 +152,8 @@ input[aria-invalid="true"] { border-color: var(--pink); }
 .st.free::before { border-radius: 50%; border: 1.5px dashed var(--text-3); }
 .st.stale { color: var(--text); }
 .st.stale::before { width: 10px; height: 0; border-top: 2px solid var(--text); }
+.st.closed { color: var(--text-2); }
+.st.closed::before { width: 5px; height: 9px; margin: 0 3px 2px 2px; border: solid var(--mint); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
 .st.github { color: var(--text-2); }
 .st.github::before { width: 7px; height: 7px; border-radius: 2px; background: #8f7dff; }
 .diamond::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 9px 1px 2px; background: var(--pink); transform: rotate(45deg); }
@@ -317,6 +319,7 @@ ul.log li.bad .text { color: var(--pink); }
 .chip .n { color: var(--text-3); }
 .chip[aria-pressed="true"] { color: #fff; border-color: rgba(124, 104, 255, 0.55); background: linear-gradient(180deg, rgba(111, 90, 255, 0.36), rgba(79, 53, 239, 0.2)); }
 .chip[aria-pressed="true"] .n { color: #ddd8ff; }
+.issue-list .hint { margin: 0 0 10px 2px; font-size: 13.5px; color: var(--text-3); }
 .irows { list-style: none; margin: 0; padding: 6px; }
 .irow { position: relative; display: flex; flex-direction: column; gap: 5px; padding: 11px 14px; border-radius: 14px; border: 1px solid transparent; color: var(--text); transition: background 0.2s ease; }
 .irow:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); text-decoration: none; }

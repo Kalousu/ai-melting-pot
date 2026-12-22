@@ -14,7 +14,7 @@ Alle Namen, Issues und Zahlen sind Demodaten. Anna, Ben, Cem, Dana und die Issue
 | Bereich | Boards | Für #5 |
 | --- | --- | --- |
 | Dashboard Phase 1 | Startansicht, Protokoll, Agent verbinden, Login, Zustände, Mobil | Ja. Diese Teile gibt es heute schon in `server/web/main.tsx`, sie bekommen ein neues Aussehen |
-| Neue Ansichten in Phase 1 | Issue-Ansicht, Agent-Detail | Offen. Stehen in `04_Architektur.md` Abschnitt 5, gibt es im Code aber noch nicht als eigene Ansicht |
+| Neue Ansichten in Phase 1 | Issue-Ansicht, Agent-Detail | Nein, eigenes Issue #33. Code: `server/web/issues.tsx`, `server/web/agent.tsx` |
 | Einstiegsseite | Landing Desktop und Mobil, Login nicht freigeschaltet | Offen. Eine neue Seite vor dem Login |
 | Zielbild Phase 2–3 | Handlungsbedarf, Koordination | Nein. Nur Ausblick, gestrichelt markiert. Nicht bauen, bis Kevin Phase 2 startet |
 | Design-System | System | Ja, als Vorlage für `server/web/app.css` |
@@ -159,7 +159,6 @@ Alles steht still bei `prefers-reduced-motion: reduce`. Karten wachsen beim Dar�
 ## Offene Punkte
 
 - **Einstiegsseite:** Gehört die neue Seite vor dem Login zu #5 oder kommt sie später? Entscheidet Kevin.
-- **Issue-Ansicht und Agent-Detail:** Sie stehen in der Architektur, sind aber neue Ansichten. Ob sie in #5 kommen oder in ein eigenes Issue, entscheidet Kevin.
 - **Schriften:** selbst ausliefern (zwei Schriftdateien im Repo) oder bei Systemschriften bleiben.
 - **Demodaten:** Für Bilder wie im Mockup bräuchte `dev-seed.ts` mehr Personen und Issues.
 - **Impressum und Datenschutz:** Text fehlt, trägt der Betreiber ein.

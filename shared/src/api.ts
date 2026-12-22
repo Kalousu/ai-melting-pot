@@ -94,6 +94,15 @@ export type IssueRow = {
   pull: PullInfo | null; // newest open PR
 };
 
+/** Closed issues stay in the issue list for this long. */
+export const CLOSED_WINDOW_MS = 14 * 86400_000;
+
+/** GET /api/issues/closed – closed within CLOSED_WINDOW_MS, newest first */
+export type ClosedIssueRow = Pick<IssueRow, "project" | "number" | "title" | "assignees"> & {
+  closed_at: string; // ISO
+  pull: PullInfo | null; // newest merged PR
+};
+
 export type ToolStats = { calls: number; failures: number; files: { path: string; edits: number }[] };
 /** Newest first. truncated: older events are left out. */
 export type Timeline = { events: StoredEvent[]; truncated: boolean };

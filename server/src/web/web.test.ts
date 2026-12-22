@@ -8,6 +8,7 @@ import { appendEvents } from "../store.ts";
 import {
   alertTitle,
   attention,
+  closedText,
   feedStart,
   githubUrl,
   groupByIssue,
@@ -188,7 +189,7 @@ describe("dashboard API", () => {
     const { app, db, cookie } = await loggedIn();
     const id = createIdentity(db, "kevin", "kevin-v").identity;
     appendEvents(db, id, [{ ...ev("v1", "session.started", { source: "startup", branch: "42-x" }), ts: new Date().toISOString() }]);
-    for (const path of ["/api/issues/open", "/api/issues/42", "/api/sessions/v1"]) {
+    for (const path of ["/api/issues/open", "/api/issues/closed", "/api/issues/42", "/api/sessions/v1"]) {
       expect((await app.fetch(req(path)))!.status, path).toBe(401);
       expect((await app.fetch(req(path, { cookie })))!.status, path).toBe(200);
     }
@@ -377,10 +378,16 @@ describe("issue view and agent detail (#33)", () => {
     expect(text(row(1))).toBe("zuletzt aktiv vor 1 h");
   });
 
+  test("closed issues say when and with which PR", () => {
+    const r = { project: "github.com/t/r", number: 1, title: "", assignees: [], closed_at: ago(48), pull: null };
+    expect(closedText(r, NOW)).toBe("geschlossen vor 2 Tagen");
+    expect(closedText({ ...r, pull: { ...pull, state: "merged" } }, NOW)).toBe("geschlossen vor 2 Tagen · PR #7 gemergt");
+  });
+
   test("filters: people without an agent count as working (A3); help first, then newest", () => {
     const rows = [row(1, { last_activity: ago(96), assignees: [] }), row(2, { pushed_at: ago(2), last_activity: ago(2) }), row(3, { agents: [agent("needs_help")], last_activity: ago(1.5) }), row(4)];
     const pick = (f: Parameters<typeof matchesFilter>[1]) => rows.filter((r) => matchesFilter(r, f, NOW)).map((r) => r.number);
-    expect(pick("all")).toEqual([1, 2, 3, 4]);
+    expect(pick("open")).toEqual([1, 2, 3, 4]);
     expect(pick("active")).toEqual([2, 3]);
     expect(pick("stale")).toEqual([1]);
     expect(pick("free")).toEqual([1]);

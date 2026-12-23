@@ -1,6 +1,6 @@
 // Pure mapping: Claude Code hook input → events (allowlist, V4) + hook output + new local state.
 // Never forwards prompt, tool_response, last_assistant_message or file contents.
-import { isAbsolute, relative } from "node:path";
+import { posix, win32 } from "node:path";
 import {
   LIMITS,
   SCHEMA_VERSION,
@@ -30,22 +30,46 @@ export const SUMMARY_REASON =
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
-/** Repo-relative path, or a neutral marker for files outside the repo (no home paths leave the machine). */
+// The path style is taken from the path itself, not from the platform, so Linux CI covers Windows too (#6).
+const isWindowsPath = (p: string) => /^(?:[a-z]:[\\/]|\\\\)/i.test(p);
+
+/** Repo-relative path with "/", or a neutral marker for files outside the repo (no home paths leave the machine). */
 export function safePath(p: string, root: string | null): string {
-  if (root && isAbsolute(p)) {
-    const rel = relative(root, p);
-    if (!rel.startsWith("..") && !isAbsolute(rel)) return sanitizeText(rel || ".", LIMITS.path);
-    return "(outside repo)";
-  }
-  if (!isAbsolute(p)) return sanitizeText(p, LIMITS.path);
-  return "(outside repo)";
+  const windows = isWindowsPath(p) || (root !== null && isWindowsPath(root));
+  const { isAbsolute, relative } = windows ? win32 : posix;
+  const file = windows ? p.replace(/^\/([a-z])(?=\/)/i, "$1:") : p; // Git Bash: /c/x → c:/x
+  const clean = (s: string) => sanitizeText(windows ? s.replace(/\\/g, "/") : s, LIMITS.path);
+  if (!isAbsolute(file)) return clean(file);
+  if (!root) return "(outside repo)";
+  const rel = relative(root, file);
+  return rel.startsWith("..") || isAbsolute(rel) ? "(outside repo)" : clean(rel || ".");
+}
+
+const escapeRegExp = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+
+/**
+ * Matches every spelling of a Windows path: C:\x, C:/x, C:\\x (escaped), /c/x (Git Bash), /mnt/c/x (WSL), any case.
+ * For the home directory also without drive, with its 8.3 short name (LONGNA~1) and as Claude's project
+ * folder name (C--Users-name), because each of them contains the user name.
+ */
+function windowsPathPattern(path: string, isHome: boolean): RegExp {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  const drive = /^[a-z]:$/i.test(parts[0] ?? "") ? parts.shift()![0]! : null;
+  const names = parts.map((s) => escapeRegExp(s).replace(/ /g, "\\\\? ")); // "\ " in shell commands
+  if (isHome && names.length) names.push(`(?:${names.pop()}|[^\\\\/\\s'"]{1,6}~\\d)`);
+  const prefix = drive ? `(?:${drive}:|/(?:mnt/|cygdrive/)?${drive})${isHome ? "?" : ""}` : "";
+  const spelled = prefix + names.map((n) => "[\\\\/]+" + n).join("");
+  const folder = path.replace(/[\\/]+$/, "").replace(/[^a-z0-9]/gi, "-");
+  return new RegExp(isHome ? `${spelled}|${folder}` : spelled, "giu");
 }
 
 /** Removes repo root and home directory from free text (commands, errors). */
 export function scrubPaths(text: string, root: string | null, home: string): string {
+  const scrub = (t: string, path: string, by: string, isHome: boolean) =>
+    isWindowsPath(path) ? t.replace(windowsPathPattern(path, isHome), by) : t.split(path).join(by);
   let t = text;
-  if (root) t = t.split(root).join(".");
-  if (home && home !== "/") t = t.split(home).join("~");
+  if (root) t = scrub(t, root, ".", false);
+  if (home && home !== "/") t = scrub(t, home, "~", true);
   return t;
 }
 

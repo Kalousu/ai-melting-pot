@@ -10,7 +10,7 @@
 | Nr. | Frage | Umgesetzt | Begründung | Alternative |
 | --- | --- | --- | --- | --- |
 | D1 | Wie kommt `summary.published` zum Relay, obwohl der MCP-Server die `session_id` nicht kennt? | Der MCP-Server `amp` hat in Phase 1 nur das Werkzeug `publish_summary` und sendet selbst nichts. Der `PostToolUse`-Hook sieht die Eingabe von `mcp__amp__publish_summary` und schickt das bereinigte Ereignis mit der richtigen `session_id`. | Kein zweiter Netzweg, keine Zuordnungsprobleme; im echten Lauf geprüft | MCP-Server meldet selbst (braucht Session-Zuordnung) |
-| D2 | Wann verlangt der Stop-Hook eine Zusammenfassung? | Nur wenn seit dem letzten Auftrag ein ändernder Werkzeugaufruf lief (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Bash`) | Reine Fragen ohne Arbeit erzeugen keine Pflicht-Zusammenfassung (A6). Abnahmekriterium „jeder Lauf endet mit Zusammenfassung“ gilt damit für **Arbeits**-Läufe | Immer verlangen |
+| D2 | Wann verlangt der Stop-Hook eine Zusammenfassung? | Nur wenn seit dem letzten Auftrag ein ändernder Werkzeugaufruf lief (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Bash`, `PowerShell`, siehe Nachtrag D2) | Reine Fragen ohne Arbeit erzeugen keine Pflicht-Zusammenfassung (A6). Abnahmekriterium „jeder Lauf endet mit Zusammenfassung“ gilt damit für **Arbeits**-Läufe | Immer verlangen |
 | D3 | Welche Repos meldet der Connector? | Nur Repos, deren normalisierte Remote-URL bei `install` in `projects` eingetragen wurde; alles andere wird nicht gemeldet | Freiwilligkeit und Transparenz (A4): private Projekte bleiben privat | Alle Git-Repos melden |
 | D4 | Fehler, die kein Hook meldet (V3) | Umgesetzt **ohne eigenen Folge-Spike**: Transkript wird bei `PreToolUse` und `Stop` ab dem letzten Byte-Offset nach `tool_result` mit `is_error` durchsucht; Abbrüche durch den Nutzer werden ignoriert; Doppelmeldungen per `tool_use_id` verhindert. Im echten Lauf geprüft (fehlgeschlagenes `Edit` erkannt, `detected_by: transcript`) | Das Transkript-Format wurde aus den Spike-Läufen gelesen; der echte Lauf bestätigt es | Eigener Spike vorher (war in ADR 0001 vorgesehen). **Angenommen mit Auflage:** Vor dem Probelauf mit dem Team mit der dann aktuellen Claude-Code-Version prüfen: fehlgeschlagenes `Edit`, abgelehnte Berechtigung, Abbruch, Subagent, `resume`, großes Transkript |
 | D5 | Welche Pfade verlassen den Rechner? | Dateipfade nur relativ zum Repo; Pfade außerhalb werden zu `(outside repo)`; in Befehlen, Fehlern und Zusammenfassungen werden Repo-Wurzel und Home-Verzeichnis durch `.` bzw. `~` ersetzt | Home-Pfade verraten Benutzernamen | – |
@@ -50,6 +50,13 @@ Geprüfte Fakten zum Format (2.1.351): Fehler stehen weiter als `tool_result` mi
 - **D17:** `SessionStart` mit `source: compact` ändert `started_with_connector` nicht mehr. Nach `/compact` läuft derselbe Prozess weiter, der MCP-Server ist also genau dann geladen, wenn er es vorher war. `startup`, `resume`, `clear` und `fork` setzen den Wert weiter. Bei `--resume` startet ein neuer Prozess, der den MCP-Server lädt.
   - Annahme, nicht geprüft: `/clear` und `/resume` innerhalb einer Sitzung, die vor `install` gestartet wurde, verlangen weiterhin einmal eine Zusammenfassung.
   - Die Begründung des Stop-Hooks nennt jetzt den genauen Werkzeugnamen und sagt: „gibt es das Werkzeug nicht, einfach aufhören“. Dieser Fall kostet so höchstens einen kurzen Zusatzschritt.
+
+## Nachtrag D2: PowerShell (23.12.2026, von Katrin entschieden, #6)
+
+- **Frage:** Sollen Läufe, die nur das Werkzeug `PowerShell` nutzen, am Ende eine Zusammenfassung verlangen?
+- **Varianten:** (A) wie `Bash` behandeln; (B) unverändert, nur `Bash` zählt.
+- **Entscheidung:** A. Unter Windows führt Claude Code Befehle auch über `PowerShell` aus. Ohne diese Regel fehlt die Zusammenfassung solcher Läufe im Dashboard, obwohl dieselbe Arbeit mit `Bash` eine verlangt.
+- **Unverändert:** Der Befehlstext von `PowerShell` wird nicht gesendet, nur dass das Werkzeug lief. Wirksam wird die Änderung erst mit der nächsten Connector-Version.
 
 ## Nicht umgesetzt (bewusst)
 

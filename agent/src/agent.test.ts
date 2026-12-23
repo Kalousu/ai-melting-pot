@@ -150,6 +150,15 @@ describe("Stop hook requires a summary (E14, V6)", () => {
     expect(r.output).toEqual({ decision: "block", reason: SUMMARY_REASON });
     expect(r.events[0]!.payload).toEqual({ summary_requested: true, branch: "42-login" });
   });
+  test("shell runs count as work, on Windows PowerShell too; reading does not (D2)", () => {
+    const after = (tool_name: string, hook_event_name = "PostToolUse") =>
+      stop(mapHook({ hook_event_name, session_id: "s", tool_name, tool_use_id: "t", tool_input: {} }, st(), ctx).state).output;
+    for (const tool of ["Bash", "PowerShell"]) {
+      expect(after(tool)).toEqual({ decision: "block", reason: SUMMARY_REASON });
+      expect(after(tool, "PostToolUseFailure")).toEqual({ decision: "block", reason: SUMMARY_REASON });
+    }
+    expect(after("Read")).toBeUndefined();
+  });
   test("never blocks twice (stop_hook_active)", () => {
     expect(stop(st({ work_since_prompt: 2 }), true).output).toBeUndefined();
   });

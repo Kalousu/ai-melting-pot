@@ -4,7 +4,7 @@ Gemeinsamer Stand, der sich selten ändert: Phase, Rollen, Entscheidungen, näch
 Nur über einen eigenen kleinen PR ändern, der sonst nichts ändert (Branch `19-stand-<jjjjmmtt>`, „Refs #19“). Wer gerade was macht, steht im Dashboard; der Stand
 eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handover“).
 
-**Stand:** 20.12.2026
+**Stand:** 23.12.2026
 
 ## Wo wir stehen
 
@@ -16,16 +16,18 @@ eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handove
 - Mit echtem Claude Code gegen das Live-Relay geprüft: Agent erscheint in unter 2 s, Zusammenfassung pro Lauf,
   3× derselbe Fehler löst eine Warnung aus, Outbox liefert nach Ausfall vollständig.
 - Fehlererkennung mit Claude Code 2.1.351 geprüft (#3): Fehler im Subagenten fehlten, Stop-Hook nach `/compact` falsch; beides behoben (#29, ADR 0002, Nachtrag D4).
-- Dashboard-Fehler #10–#15 sind live; Connector-Fixes #3, #7, #8 gemergt, bei Kevin neu installiert und geprüft (20.12.2026). Vom neuen Design (#5) gibt es bisher nur das Mockup in `docs/design/` (PR #9), noch keinen Code.
-- Agenten-Regeln im Team-Repo (#2, `CLAUDE.md` „Team dashboard“). Connector als feste Version (#4, ADR 0003): erste Version `connector-v0.1.0` auf `main`.
+- Dashboard-Fehler #10–#15 sind live; Connector-Fixes #3, #7, #8 gemergt, bei Kevin neu installiert und geprüft (20.12.2026). Neues Design (#5), Issue-Ansicht und Agent-Detail (#33) sind gemergt (PRs #35–#37).
+- Agenten-Regeln im Team-Repo (#2, `CLAUDE.md` „Team dashboard“). Connector als feste Version (#4, ADR 0003): aktuelle Version `connector-v0.1.1` (Windows-Fixes, PR #38).
 - Noch nicht geprüft: 80 % automatische Issue-Zuordnung, Messung und Befragung. Das geht nur im Probelauf.
 
 ## Personen und Rollen
 
 | Person | GitHub | Rolle |
 | --- | --- | --- |
-| Kevin | Kalousu | Entscheidungen (ADRs), Server mit Root-Zugang, Personen anlegen, Ruleset, Review von CI-Änderungen; Phase-1-Issues (seit 17.12.2026) |
-| Katrin | KSeeberg | Hat #6 und #5 begonnen (bis 14.12.2026); Issues seit 17.12. bei Kevin |
+| Kevin | Kalousu | Projektleitung, gleichberechtigt mit Katrin; betreibt den Server (Root-Zugang, Personen anlegen) |
+| Katrin | KSeeberg | Projektleitung, gleichberechtigt mit Kevin; prüft den Connector unter Windows (#6) |
+
+Beide entscheiden jeweils auch allein: ADRs, Phasenstart, Abhängigkeiten, CI, Connector-Versionen (#39, 23.12.2026).
 
 Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 
@@ -33,20 +35,18 @@ Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 
 | Issue | Inhalt | Zuständig | Hinweis |
 | --- | --- | --- | --- |
-| #6 | Rechner mit dem Dashboard verbinden | Kevin | Zuerst, angeheftet. Eingerichtet unter Windows 11; offen: senden die Hooks dort Events? Vorher `git pull` und einmal `bun <klon>/agent/src/cli.ts install` (#8, ADR 0003; `amp.cmd` unter Windows ungeprüft) |
-| #5 | Dashboard-Design | Kevin | Mockup in `docs/design/` (PR #9). Nur das Aussehen der vorhandenen Ansichten, Schriften selbst ausliefern; Einstiegsseite später (Kevin, 20.12.2026) |
-| #33 | Issue-Ansicht und Agent-Detail | Kevin | Nach #5; Kevin entscheidet, ob vor oder nach dem Probelauf |
+| #6 | Connector unter Windows prüfen | Katrin | Schritte 1–4 der Checkliste mit 0.1.1 bestanden (23.12.2026); offen: Notbremse (Schritt 5) |
 
 Im Probelauf beobachten: Legen Agenten den Issue-Branch an (#2, Regel nach Test 1 von 2 geschärft; Branch pro Sitzung im Dashboard)?
 
 Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. **Phase 2 erst danach.**
 
-## Offen bei Kevin
+## Offen (Kevin oder Katrin)
 
 - Zustimmung aller 8 zur Messung; Katrins Zustimmung zu E7.
 - Endgültiges Team-Repo festlegen.
 - Zeitbudget für den Probelauf.
-- Entscheidet Katrin bei ADRs mit? Bis dahin entscheidet Kevin.
+- Sollen Läufe, die nur PowerShell nutzen, eine Zusammenfassung verlangen? ADR 0002 (D2) nennt nur Dateiänderungen und Bash.
 
 ## Bekannte Stolpersteine (geprüft mit Claude Code 2.1.346 bis 2.1.353)
 
@@ -57,7 +57,7 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - `main` nimmt keine direkten Pushes an. Offene PRs müssen nach einem Merge nicht aktualisiert werden; Merge Queue gibt es erst, wenn das Repo einer Organisation gehört. Schlägt die CI nach einem Merge auf `main` fehl, zuerst reparieren.
 - Guard vor jedem Commit einmal pro Klon einschalten: `git config core.hooksPath .githooks`.
 - Bun liegt in `~/.bun/bin`; falls `bun` fehlt: `export PATH="$HOME/.bun/bin:$PATH"`.
-- Connector bisher nur unter Linux voll geprüft; unter Windows offen (#6).
+- Unter Windows mindestens `connector-v0.1.1` verwenden: 0.1.0 lässt sich dort nicht installieren und entfernt den Benutzernamen nicht zuverlässig (#6).
 - Den Befehl `amp` legt `install` in `~/.local/bin` an (muss im PATH sein). `install` ohne `amp` davor ist ein Linux-Systembefehl („missing file operand“).
 - Aktualisieren nur über einen neuen Tag `connector-v<x.y.z>`: `git pull` im Klon, dann `amp install` (Token und Repos bleiben). Ein Merge allein ändert den laufenden Connector nicht.
 - Token nie in einen Chat kopieren; bei Versehen im Dashboard „Token ersetzen“.
@@ -69,3 +69,4 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - 14.12.2026, Katrin (von Kevin am 17.12. nachgetragen): #6 unter Windows eingerichtet, dabei #7 und #8 gemeldet; Design-Mockup für #5 als Draft-PR #9. #2–#4 noch nicht begonnen.
 - 17.12.2026, Katrin → Kevin: Kevin übernimmt alle offenen Phase-1-Issues; Dashboard-Fehler als #10–#15 angelegt.
 - 20.12.2026, Claude (autonom) → Kevin: PRs #28 (#11–#15) und #29 (#3, #7, #8) von Kevin gemergt, `amp-update` und `install` neu, verdeckte Token-Eingabe geprüft. Danach #27 (#2) und #31 (#4, ADR 0003 angenommen) gemergt, Tag `connector-v0.1.0` gesetzt.
+- 23.12.2026, Katrin: Windows-Fehler des Connectors behoben (PR #38), Tag `connector-v0.1.1` gesetzt, Rechner verbunden und Checkliste #6 bis Schritt 4 bestanden. Regeln für gemeinsame Entscheidungen: #39.

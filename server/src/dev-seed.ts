@@ -2,6 +2,8 @@
 //   AMP_DB_PATH=./data/dev.sqlite bun server/src/dev-seed.ts
 // then: AMP_DB_PATH=./data/dev.sqlite AMP_DEV_LOGIN=1 bun server/src/main.ts
 //       open http://localhost:8787/auth/dev?login=demo-anna
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { SCHEMA_VERSION, type ClientEvent, type DraftEvent } from "@amp/shared";
 import { addPerson, createIdentity, getPersonByLogin } from "./auth.ts";
 import { createApp } from "./app.ts";
@@ -11,6 +13,7 @@ import { issueEvents, pullEvents, pushEvent } from "./github/map.ts";
 
 const cfg = loadConfig();
 if (!/dev|demo|tmp|test/.test(cfg.dbPath)) throw new Error("refusing to seed a database whose path does not contain dev/demo/tmp/test");
+mkdirSync(dirname(cfg.dbPath), { recursive: true });
 const db = openDb(cfg.dbPath);
 const app = createApp({ db });
 const project = "github.com/demo-team/shop";

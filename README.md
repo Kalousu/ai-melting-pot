@@ -81,7 +81,7 @@ nach dieser Umstellung den vollen Aufruf aus Schritt 3).
 
 **Am Connector selbst arbeiten:** `bun agent/src/cli.ts install --dev` installiert den Stand des Klons als
 Entwicklungsversion (`dev-<commit>`); danach wieder `amp install` für die feste Version. Eine neue Version
-veröffentlicht Kevin als Tag auf dem aktuellen `main`: `git tag -a connector-v<x.y.z> -m "Connector <x.y.z>" && git push origin connector-v<x.y.z>`.
+veröffentlichen Kevin oder Katrin als Tag auf dem aktuellen `main`: `git tag -a connector-v<x.y.z> -m "Connector <x.y.z>" && git push origin connector-v<x.y.z>`.
 
 **Geteilt** wird nur für Repos, die bei `install` eingetragen wurden: Sitzung Start/Ende, welches Werkzeug lief,
 Dateipfad relativ zum Repo bzw. gekürzter Befehl ohne Secrets, gekürzte Fehlermeldungen, Issue-Nummer aus dem

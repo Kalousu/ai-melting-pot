@@ -1,10 +1,10 @@
-# Changes to rules, gates and decisions are reviewed by Kevin (#17).
+# Changes to rules, gates and decisions are reviewed by Kevin or Katrin (#17).
 # Enforced only when branch protection on main requires code owner review.
-/CLAUDE.md        @Kalousu
-/.claude/         @Kalousu
-/.github/         @Kalousu
-/.githooks/       @Kalousu
-/scripts/         @Kalousu
-/deploy/          @Kalousu
-/docs/planung/    @Kalousu
-/docs/adr/        @Kalousu
+/CLAUDE.md        @Kalousu @KSeeberg
+/.claude/         @Kalousu @KSeeberg
+/.github/         @Kalousu @KSeeberg
+/.githooks/       @Kalousu @KSeeberg
+/scripts/         @Kalousu @KSeeberg
+/deploy/          @Kalousu @KSeeberg
+/docs/planung/    @Kalousu @KSeeberg
+/docs/adr/        @Kalousu @KSeeberg

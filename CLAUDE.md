@@ -24,7 +24,7 @@ belongs in this repo (see "Handover").
 
 Read other files in docs/planung/ and docs/adr/ when needed.
 08_Verlauf_und_verworfene_Ideen.md is background only: never reintroduce
-rejected ideas unless Kevin asks.
+rejected ideas unless Kevin or Katrin asks.
 
 ## Current phase: Phase 1 (foundation, presence, issues)
 - Built: steps 1–7 (spike 2, shared/, server/, agent/, GitHub, summary and
@@ -32,19 +32,21 @@ rejected ideas unless Kevin asks.
 - Remaining before the team trial: GitHub issue #6 (connector on Windows).
 - Then: trial with 2–3 people, all 8 for the measurement period, evaluation.
 - Do not build Phase 2+ features (claims, publish_decision, ask, get_state,
-  live context, approvals, pause) until Kevin starts Phase 2 after the
+  live context, approvals, pause) until Kevin or Katrin starts Phase 2 after the
   Phase 1 measurement. Phase 1 acceptance criteria: 05_Phasenplan.md.
 
 ## Roles
-- Kevin (GitHub Kalousu) decides: E1–E16 changes, ADRs, phase start.
+- Kevin (GitHub Kalousu) and Katrin (GitHub KSeeberg) lead the project with equal
+  authority. Either of them can decide and approve alone: E1–E16 changes, ADRs, phase
+  start, dependencies, rules and CI, connector releases (tags), merges. Do not send
+  one of them to the other for approval. Write down who decided (ADR or PR).
 - Kevin alone operates the relay server (root, secrets, `amp-update`,
   `admin.ts`). Others never need server access; do not ask them for it.
 - CI runs in GitHub Actions (`.github/workflows/`) and enforces the hard
-  gates. Changes to `.github/` only in a PR that Kevin reviews; never weaken
+  gates. Changes to `.github/` only in a PR that Kevin or Katrin reviews; never weaken
   a check to get a PR through. CD to the relay is rejected (GitHub would
   need shell access to it).
-- Katrin (GitHub KSeeberg) works on the issues assigned to her (none since
-  17.12.2026, Kevin took them over).
+- Who works on which issue: the assignee on GitHub.
 
 ## Handover (every session)
 Team members hand work to each other at any time; the next one starts a
@@ -90,7 +92,7 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
 
 ## Rules
 - Decisions E1–E16 apply. Never change them silently. Propose changes
-  as an ADR (question, options, recommendation, reasoning) and let Kevin decide.
+  as an ADR (question, options, recommendation, reasoning) and let Kevin or Katrin decide.
 - Every new idea is checked against the guiding question. Out of scope
   for the current phase goes on the later list. Point out scope creep.
 - Separate verified facts, assumptions and your own assessment.
@@ -109,7 +111,7 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
   doc finished, ADR written), so the team can revert to it. Never commit
   half-finished or broken states. Push only when the user asks or at handover.
 - Branch per issue: `<issue-number>-<short-title>`; PR with "Closes #<n>".
-- Keep the repo tidy (Kevin's preference): bundle small related fixes of one
+- Keep the repo tidy (team preference): bundle small related fixes of one
   area (e.g. dashboard, connector, docs) into one PR instead of one PR each.
   Such a PR closes several issues, one "Closes #<n>" line per issue; its
   branch uses the first issue's number. Open a new issue only for work that
@@ -134,17 +136,17 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
 - The repo guard (`scripts/guard.ts`) is a hard gate: `bun test` runs it on
   all tracked files, the pre-commit hook on staged files and the author email.
   Turn the hook on once per clone: `git config core.hooksPath .githooks`.
-  When it blocks, fix the content (or propose a rule change to Kevin); never
+  When it blocks, fix the content (or propose a rule change to Kevin or Katrin); never
   use `git commit --no-verify` and never weaken the guard to get a commit through.
 - The guard cannot catch everything (names, session ids, prompt texts, real
   test output). Still read the staged diff before every commit. If something
-  sensitive was already committed, tell Kevin before rewriting history.
+  sensitive was already committed, tell the user and Kevin or Katrin before rewriting history.
 - Commit author email: the GitHub noreply address, never a private one.
 
 ## Tech stack
 - TypeScript + Bun only.
 - Allowed dependencies: react, react-dom, @modelcontextprotocol/sdk, zod.
-  Anything else needs reasoning and Kevin's approval.
+  Anything else needs reasoning and approval by Kevin or Katrin.
 - No Hono, Express, ORM, Vite or Docker.
 
 ## Security (non-negotiable)

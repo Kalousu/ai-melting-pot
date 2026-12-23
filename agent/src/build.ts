@@ -49,7 +49,8 @@ export async function buildRelease(o: { repo: string; version?: string; deps?: s
     const files = git(o.repo, ["ls-tree", "-r", "--name-only", tag, "--", "agent/src", "shared/src", "shared/package.json"])
       .split("\n")
       .filter(Boolean);
-    git(o.repo, ["checkout-index", "-f", `--prefix=${src}`, "--", ...files], env);
+    const prefix = src.replaceAll(sep, "/"); // git on Windows cannot create folders below a prefix with backslashes (#6)
+    git(o.repo, ["checkout-index", "-f", `--prefix=${prefix}`, "--", ...files], env);
     await bundle(join(src, "agent", "src", "cli.ts"), version, file, [releaseDeps(src, o.deps ?? o.repo)]);
   } finally {
     rmSync(tmp, { recursive: true, force: true });

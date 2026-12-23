@@ -72,6 +72,41 @@ describe("mapping and allowlist (V4)", () => {
     expect(scrubPaths("cat /home/someone/notes && ls /work/repo/src", "/work/repo", "/home/someone")).toBe("cat ~/notes && ls ./src");
   });
 
+  // The repo guard forbids home paths, even invented ones, so the tests write <Users> for the folder name.
+  const users = (s: string) => s.replace(/<(users)>/gi, "$1");
+
+  test("Windows: file paths are repo-relative with / in every spelling (#6)", () => {
+    const root = users("C:/<Users>/someone/work/repo"); // git prints forward slashes
+    for (const p of ["C:\\<Users>\\someone\\work\\repo\\src\\a.ts", "c:/<users>/someone/work/repo/src/a.ts", "/c/<Users>/someone/work/repo/src/a.ts", "src\\a.ts"].map(users)) {
+      expect(safePath(p, root).toLowerCase()).toBe("src/a.ts");
+    }
+    for (const p of ["C:\\<Users>\\someone\\.ssh\\id_rsa", "C:\\<Users>\\someone\\work\\repo2\\a.ts", "D:\\x.ts", "/d/x.ts", "\\\\server\\share\\x.ts"].map(users)) {
+      expect(safePath(p, root)).toBe("(outside repo)");
+    }
+    expect(safePath(users("C:\\<Users>\\someone\\a.ts"), null)).toBe("(outside repo)");
+  });
+
+  test("Windows: the user name is removed from commands and errors in every spelling (#6)", () => {
+    const home = users("C:\\<Users>\\Some.One Long");
+    const root = users("C:/<Users>/Some.One Long/repo");
+    const cases: [string, string][] = [
+      ["type C:\\<Users>\\Some.One Long\\x", "type ~\\x"],
+      ["cat 'C:/<Users>/Some.One Long/x'", "cat '~/x'"],
+      ["ls: cannot access '/c/<Users>/Some.One Long/x'", "ls: cannot access '~/x'"],
+      ["cat /c/<Users>/Some.One\\ Long/x", "cat ~/x"],
+      ["ls /mnt/c/<users>/some.one long/x", "ls ~/x"],
+      ['{"p":"c:\\\\<Users>\\\\Some.One Long\\\\x"}', '{"p":"~\\\\x"}'],
+      ["file:///C:/<Users>/Some.One Long/x", "file:///~/x"],
+      ["cd \\<Users>\\Some.One Long", "cd ~"],
+      ["C:\\<Users>\\SOMEON~1\\AppData\\Local\\Temp", "~\\AppData\\Local\\Temp"],
+      ["ls ~/.claude/projects/c--Users-Some-One-Long-repo", "ls ~/.claude/projects/~-repo"],
+      ["bun C:\\<Users>\\Some.One Long\\repo\\src\\a.ts /c/<Users>/Some.One Long/repo/b.ts", "bun .\\src\\a.ts ./b.ts"],
+      ["ls C:/<Users>/Public /c/work", "ls C:/<Users>/Public /c/work"],
+    ];
+    for (const [text, expected] of cases) expect(scrubPaths(users(text), root, home)).toBe(users(expected));
+    expect(scrubPaths("ls /d/repo/x src/repo", "D:/repo", home)).toBe("ls ./x src/repo");
+  });
+
   test("bash commands are shortened and secrets redacted", () => {
     const r = mapHook(
       { hook_event_name: "PreToolUse", session_id: "s", tool_name: "Bash", tool_use_id: "t", tool_input: { command: "GITHUB_TOKEN=" + "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789 gh pr list" } },
@@ -264,7 +299,7 @@ describe("outbox (V1, no lost events, no duplicates)", () => {
     expect(r).toEqual({ sent: 3, rejected: 1, remaining: 0 });
   });
 
-  test("files are private (0600)", () => {
+  test.skipIf(process.platform === "win32")("files are private (0600)", () => { // Windows has no mode bits
     enqueue(mk(1));
     const f = join(process.env.AMP_HOME!, "outbox", pending()[0]!);
     expect(statSync(f).mode & 0o777).toBe(0o600);
@@ -420,9 +455,9 @@ describe("install into user settings (E3)", () => {
     expect(s.hooks.Stop[0].hooks[0].command).toBe(hookCommand());
     expect(s.permissions.allow).toEqual([SUMMARY_PERMISSION]);
     expect(existsSync(`${settings}.amp-backup`)).toBe(true);
-    expect(statSync(join(process.env.AMP_HOME!, "token")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(process.env.AMP_HOME!, "token")).mode & 0o777).toBe(0o600); // no mode bits there
     expect(readFileSync(launcherPath(), "utf8")).toContain("cli.ts");
-    expect(statSync(launcherPath()).mode & 0o111).toBeTruthy();
+    if (process.platform !== "win32") expect(statSync(launcherPath()).mode & 0o111).toBeTruthy();
 
     uninstall(true);
     expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(original);
@@ -528,7 +563,7 @@ describe("connector as a fixed version (ADR 0003)", () => {
     writeFileSync(join(repo, "agent/src/cli.ts"), readFileSync(join(repo, "agent/src/cli.ts"), "utf8") + 'import "./marker.ts";\n');
     run(repo, "add", "agent");
     run(repo, "commit", "-qm", "after the release");
-    for (const pkg of ["agent", "shared"]) symlinkSync(join(ROOT, pkg, "node_modules"), join(repo, pkg, "node_modules"));
+    for (const pkg of ["agent", "shared"]) symlinkSync(join(ROOT, pkg, "node_modules"), join(repo, pkg, "node_modules"), "junction"); // Windows: needs no admin rights
     return repo;
   }
 
@@ -571,7 +606,7 @@ describe("connector as a fixed version (ADR 0003)", () => {
     expect(first.code).toBe(0);
     const release = join(process.env.AMP_HOME!, "versions", "0.1.0", "amp.js");
     const s = JSON.parse(readFileSync(settings, "utf8"));
-    for (const ev of HOOK_EVENTS) expect(s.hooks[ev][0].hooks[0].command).toEndWith(`${release} hook`);
+    for (const ev of HOOK_EVENTS) expect(s.hooks[ev][0].hooks[0].command).toBe(hookCommand(release));
     expect(loadConfig()?.connector).toEqual({ version: "0.1.0", path: release, source: repo });
 
     // the clone moves on to a broken branch: the hook command from settings.json still runs the release
@@ -584,9 +619,10 @@ describe("connector as a fixed version (ADR 0003)", () => {
     expect(count("session.started")).toBe(before + 1);
 
     // `amp` is the release too; a second install keeps the stored token and the projects
-    const launcher = join(process.env.AMP_HOME!, "bin", "amp");
+    const launcher = launcherPath();
+    const viaShell = process.platform === "win32" ? ["cmd", "/c", launcher] : ["sh", launcher];
     expect(readFileSync(launcher, "utf8")).toContain(release);
-    const status = await cli(["--eval", `Bun.spawnSync(["sh", ${JSON.stringify(launcher)}, "status"], { stdout: "inherit" })`]);
+    const status = await cli(["--eval", `Bun.spawnSync(${JSON.stringify([...viaShell, "status"])}, { stdout: "inherit" })`]);
     expect(status.out).toContain("connector:  0.1.0");
     expect(status.out).toContain("hooks:      installed");
     const again = await cli([release, "install"]);

@@ -64,7 +64,7 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
   const res = mapHook(input, state, {
     now: opts.now ?? new Date(),
     newId: () => crypto.randomUUID(),
-    home: process.env.HOME ?? homedir(),
+    home: process.platform === "win32" ? homedir() : (process.env.HOME ?? homedir()), // HOME may be a different folder on Windows
     requireSummary: cfg.require_summary,
   }, failures);
 

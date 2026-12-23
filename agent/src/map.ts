@@ -20,7 +20,7 @@ export type MapContext = { now: Date; newId: () => string; home: string; require
 export type MapResult = { events: ClientEvent[]; output?: Record<string, unknown>; state: SessionState };
 
 export const SUMMARY_TOOL = "mcp__amp__publish_summary";
-const WORK_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"]);
+const WORK_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "PowerShell"]);
 const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 export const SUMMARY_REASON =

@@ -21,7 +21,7 @@ Jede Phase endet mit etwas, das das Team im Dashboard sieht, und mit Abnahmekrit
 - **Abnahme:**
   - Jede Person erscheint mit ihrem aktuellen Issue, ohne etwas von Hand einzutragen; mindestens 80 % der aktiven Arbeit sind automatisch einem Issue zugeordnet (Vorschlag).
   - Ein Agent erscheint in unter 2 Sekunden im Dashboard.
-  - Jeder Agenten-Lauf mit Änderungen (Dateien geändert oder Bash ausgeführt) endet mit einer Zusammenfassung (ADR 0002, D2).
+  - Jeder Agenten-Lauf mit Änderungen (Dateien geändert oder Bash bzw. PowerShell ausgeführt) endet mit einer Zusammenfassung (ADR 0002, D2).
   - Dreimal derselbe Fehler löst eine Warnung aus.
   - Nach einem Relay-Ausfall kommen gepufferte Events vollständig und ohne Duplikate an.
   - Messung und Befragung wie in Phase 0 wiederholen.

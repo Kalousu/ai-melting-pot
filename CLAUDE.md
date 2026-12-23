@@ -24,7 +24,7 @@ belongs in this repo (see "Handover").
 
 Read other files in docs/planung/ and docs/adr/ when needed.
 08_Verlauf_und_verworfene_Ideen.md is background only: never reintroduce
-rejected ideas unless Kevin or Katrin asks.
+rejected ideas unless a project lead asks.
 
 ## Current phase: Phase 1 (foundation, presence, issues)
 - Built: steps 1–7 (spike 2, shared/, server/, agent/, GitHub, summary and
@@ -32,21 +32,39 @@ rejected ideas unless Kevin or Katrin asks.
 - All issues before the team trial are done; the connector is checked on Linux and Windows.
 - Next: trial with 2–3 people, all 8 for the measurement period, evaluation.
 - Do not build Phase 2+ features (claims, publish_decision, ask, get_state,
-  live context, approvals, pause) until Kevin or Katrin starts Phase 2 after the
+  live context, approvals, pause) until a project lead starts Phase 2 after the
   Phase 1 measurement. Phase 1 acceptance criteria: 05_Phasenplan.md.
 
 ## Roles
-- Kevin (GitHub Kalousu) and Katrin (GitHub KSeeberg) lead the project with equal
-  authority. Either of them can decide and approve alone: E1–E16 changes, ADRs, phase
-  start, dependencies, rules and CI, connector releases (tags), merges. Do not send
-  one of them to the other for approval. Write down who decided (ADR or PR).
-- Kevin alone operates the relay server (root, secrets, `amp-update`,
-  `admin.ts`). Others never need server access; do not ask them for it.
+- Project leads: Katrin (GitHub KSeeberg) and Kevin (GitHub Kalousu), equal authority.
+  Each decides alone; never send one to the other for approval. Everywhere else in
+  the rules, write "project lead", not names.
+- Relay server (root, secrets, `amp-update`, `admin.ts`): operated by Kevin. Nobody
+  else needs server access; do not ask them for it.
 - CI runs in GitHub Actions (`.github/workflows/`) and enforces the hard
-  gates. Changes to `.github/` only in a PR that Kevin or Katrin reviews; never weaken
-  a check to get a PR through. CD to the relay is rejected (GitHub would
+  gates. Never weaken a check to get a PR through. CD to the relay is rejected (GitHub would
   need shell access to it).
 - Who works on which issue: the assignee on GitHub.
+
+## Autonomy (act first, report after)
+- A task from the user covers every step it needs: branch, code, tests, docs,
+  commits, push, PR, and the squash merge once the checks are green. Do not ask
+  again for single steps.
+- Decide details yourself (naming, structure, wording, small trade-offs, order of
+  work). Pick the sensible option and name it in one line in the final report.
+- Fix small problems you find in the same area along the way, in the same PR.
+- Ask only for:
+  - changes to E1–E16 or an ADR decision, phase start, new dependencies;
+  - connector releases (see "Connector releases");
+  - merging changes to the rules or gates (this file, `.github/`, `.githooks/`,
+    `scripts/`);
+  - anything that cannot be undone, or that affects other people's work or the server;
+  - a request that is unclear in a way that would lead to different results.
+- Ask once: collect open questions into one message with a recommendation, and keep
+  working on whatever does not depend on the answer. The first three points need a
+  project lead. If the user is one, their yes is the approval and is final: never ask
+  again at commit, push or merge. Note who decided in the ADR or PR.
+- Merge only PRs of your own user, never someone else's.
 
 ## Handover (every session)
 Team members hand work to each other at any time; the next one starts a
@@ -60,7 +78,8 @@ fresh Claude with only this repo. Three places, each with one job:
   in its own small PR that changes nothing else: branch
   `19-stand-<yyyymmdd>` from current `main`, "Refs #19" (pinned issue),
   squash merge. Never inside an issue branch (CI refuses it). Keep it short;
-  replace outdated lines, git has the history.
+  replace outdated lines, git has the history. At most one stand PR per day:
+  collect changes and open it at the end of the work, not after each task.
 
 Rules:
 - After each finished task, update the draft PR description; update 11
@@ -92,7 +111,7 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
 
 ## Rules
 - Decisions E1–E16 apply. Never change them silently. Propose changes
-  as an ADR (question, options, recommendation, reasoning) and let Kevin or Katrin decide.
+  as an ADR (question, options, recommendation, reasoning) and let a project lead decide.
 - Every new idea is checked against the guiding question. Out of scope
   for the current phase goes on the later list. Point out scope creep.
 - Separate verified facts, assumptions and your own assessment.
@@ -109,7 +128,8 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
 ## Git and commits
 - Commit on your own at every complete, working checkpoint (tests green,
   doc finished, ADR written), so the team can revert to it. Never commit
-  half-finished or broken states. Push only when the user asks or at handover.
+  half-finished or broken states. Push without asking, but bundled: when the task
+  is finished or at handover, not after every commit.
 - Branch per issue: `<issue-number>-<short-title>`; PR with "Closes #<n>".
 - Keep the repo tidy (team preference): bundle small related fixes of one
   area (e.g. dashboard, connector, docs) into one PR instead of one PR each.
@@ -136,17 +156,26 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
 - The repo guard (`scripts/guard.ts`) is a hard gate: `bun test` runs it on
   all tracked files, the pre-commit hook on staged files and the author email.
   Turn the hook on once per clone: `git config core.hooksPath .githooks`.
-  When it blocks, fix the content (or propose a rule change to Kevin or Katrin); never
+  When it blocks, fix the content (or propose a rule change to a project lead); never
   use `git commit --no-verify` and never weaken the guard to get a commit through.
 - The guard cannot catch everything (names, session ids, prompt texts, real
   test output). Still read the staged diff before every commit. If something
-  sensitive was already committed, tell the user and Kevin or Katrin before rewriting history.
+  sensitive was already committed, tell the user and a project lead before rewriting history.
 - Commit author email: the GitHub noreply address, never a private one.
+
+## Connector releases
+- A merge is not a release. Never create or push a `connector-v<x.y.z>` tag on your
+  own; every new version makes the whole team reinstall.
+- Collect connector fixes on `main` and release them together, when a project lead
+  asks or before a team milestone (e.g. trial start). Suggest an earlier release only
+  if the current version cannot be installed, loses data or leaks private data.
+- Before tagging, test the exact state with `install --dev` on a real machine, so
+  that no follow-up version is needed for what that test would have found.
 
 ## Tech stack
 - TypeScript + Bun only.
 - Allowed dependencies: react, react-dom, @modelcontextprotocol/sdk, zod.
-  Anything else needs reasoning and approval by Kevin or Katrin.
+  Anything else needs reasoning and approval by a project lead.
 - No Hono, Express, ORM, Vite or Docker.
 
 ## Security (non-negotiable)

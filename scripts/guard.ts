@@ -12,7 +12,7 @@ export type FileInput = { path: string; content: string };
 
 /** CLAUDE.md, "Tech stack": the only allowed runtime dependencies (plus our own workspace packages). */
 export const ALLOWED_DEPENDENCIES = new Set(["react", "react-dom", "@modelcontextprotocol/sdk", "zod"]);
-/** Tooling and type packages only; adding anything here needs Kevin's approval like a dependency. */
+/** Tooling and type packages only; adding anything here needs approval by Kevin or Katrin like a dependency. */
 export const ALLOWED_DEV_DEPENDENCIES = new Set(["typescript", "@types/bun", "@types/react", "@types/react-dom"]);
 const WORKSPACE_PREFIX = "@amp/";
 
@@ -95,7 +95,7 @@ export function checkPackageJson({ path, content }: FileInput): Finding[] {
   const check = (deps: Record<string, string> | undefined, allowed: Set<string>, kind: string) => {
     for (const name of Object.keys(deps ?? {})) {
       if (name.startsWith(WORKSPACE_PREFIX) || allowed.has(name)) continue;
-      out.push({ file: path, rule: "dependency", detail: `${kind} "${name}" is not allowed (CLAUDE.md, Tech stack; needs Kevin's approval)` });
+      out.push({ file: path, rule: "dependency", detail: `${kind} "${name}" is not allowed (CLAUDE.md, Tech stack; needs approval by Kevin or Katrin)` });
     }
   };
   check(pkg.dependencies, ALLOWED_DEPENDENCIES, "dependency");

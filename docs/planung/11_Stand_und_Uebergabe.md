@@ -17,7 +17,7 @@ eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handove
   3× derselbe Fehler löst eine Warnung aus, Outbox liefert nach Ausfall vollständig.
 - Fehlererkennung mit Claude Code 2.1.351 geprüft (#3): Fehler im Subagenten fehlten, Stop-Hook nach `/compact` falsch; beides behoben (#29, ADR 0002, Nachtrag D4).
 - Dashboard-Fehler #10–#15 sind live; Connector-Fixes #3, #7, #8 gemergt, bei Kevin neu installiert und geprüft (20.12.2026). Neues Design (#5), Issue-Ansicht und Agent-Detail (#33) sind gemergt (PRs #35–#37).
-- Agenten-Regeln im Team-Repo (#2, `CLAUDE.md` „Team dashboard“). Connector als feste Version (#4, ADR 0003): aktuelle Version `connector-v0.1.1` (Windows-Fixes, PR #38).
+- Agenten-Regeln im Team-Repo (#2, `CLAUDE.md` „Team dashboard“). Connector als feste Version (#4, ADR 0003): aktuelle Version `connector-v0.1.2` (Windows-Fixes PR #38, Zusammenfassung auch nach reinen PowerShell-Läufen PR #42). Unter Windows 11 geprüft (#6).
 - Noch nicht geprüft: 80 % automatische Issue-Zuordnung, Messung und Befragung. Das geht nur im Probelauf.
 
 ## Personen und Rollen
@@ -25,7 +25,7 @@ eines Issues steht in seinem Draft-PR (Regeln: `CLAUDE.md`, Abschnitt „Handove
 | Person | GitHub | Rolle |
 | --- | --- | --- |
 | Kevin | Kalousu | Projektleitung, gleichberechtigt mit Katrin; betreibt den Server (Root-Zugang, Personen anlegen) |
-| Katrin | KSeeberg | Projektleitung, gleichberechtigt mit Kevin; prüft den Connector unter Windows (#6) |
+| Katrin | KSeeberg | Projektleitung, gleichberechtigt mit Kevin |
 
 Beide entscheiden jeweils auch allein: ADRs, Phasenstart, Abhängigkeiten, CI, Connector-Versionen (#39, 23.12.2026).
 
@@ -33,11 +33,9 @@ Team-Repo ist vorerst dieses Repo (`ai-melting-pot`).
 
 ## Nächste Schritte: Phase 1 abschließen
 
-| Issue | Inhalt | Zuständig | Hinweis |
-| --- | --- | --- | --- |
-| #6 | Connector unter Windows prüfen | Katrin | Schritte 1–4 der Checkliste mit 0.1.1 bestanden (23.12.2026); offen: Notbremse (Schritt 5) |
+Alle Issues vor dem Probelauf sind erledigt. Als Nächstes: Probelauf mit 2–3 Personen vorbereiten (offene Punkte unten).
 
-Im Probelauf beobachten: Legen Agenten den Issue-Branch an (#2, Regel nach Test 1 von 2 geschärft; Branch pro Sitzung im Dashboard)?
+Im Probelauf beobachten: Legen Agenten den Issue-Branch an (#2, Regel nach Test 1 von 2 geschärft; Branch pro Sitzung im Dashboard)? Bremsen die Hooks spürbar? Von Katrins Rechner dauert eine Anfrage an den Server 300–370 ms, das Limit pro Hook ist 300 ms (#6).
 
 Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. **Phase 2 erst danach.**
 
@@ -46,7 +44,6 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - Zustimmung aller 8 zur Messung; Katrins Zustimmung zu E7.
 - Endgültiges Team-Repo festlegen.
 - Zeitbudget für den Probelauf.
-- Sollen Läufe, die nur PowerShell nutzen, eine Zusammenfassung verlangen? ADR 0002 (D2) nennt nur Dateiänderungen und Bash.
 
 ## Bekannte Stolpersteine (geprüft mit Claude Code 2.1.346 bis 2.1.353)
 
@@ -69,4 +66,4 @@ Danach: Probelauf mit 2–3 Personen → alle 8 im Messzeitraum → Auswertung. 
 - 14.12.2026, Katrin (von Kevin am 17.12. nachgetragen): #6 unter Windows eingerichtet, dabei #7 und #8 gemeldet; Design-Mockup für #5 als Draft-PR #9. #2–#4 noch nicht begonnen.
 - 17.12.2026, Katrin → Kevin: Kevin übernimmt alle offenen Phase-1-Issues; Dashboard-Fehler als #10–#15 angelegt.
 - 20.12.2026, Claude (autonom) → Kevin: PRs #28 (#11–#15) und #29 (#3, #7, #8) von Kevin gemergt, `amp-update` und `install` neu, verdeckte Token-Eingabe geprüft. Danach #27 (#2) und #31 (#4, ADR 0003 angenommen) gemergt, Tag `connector-v0.1.0` gesetzt.
-- 23.12.2026, Katrin: Windows-Fehler des Connectors behoben (PR #38), Tag `connector-v0.1.1` gesetzt, Rechner verbunden und Checkliste #6 bis Schritt 4 bestanden. Regeln für gemeinsame Entscheidungen: #39.
+- 23.12.2026, Katrin: Windows-Fehler des Connectors behoben (PR #38), Tag `connector-v0.1.1` gesetzt, Rechner verbunden und Checkliste #6 abgeschlossen. Regeln für gemeinsame Entscheidungen: #39. PowerShell-Regel (ADR 0002, Nachtrag D2) mit `connector-v0.1.2` veröffentlicht.

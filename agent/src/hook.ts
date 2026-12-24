@@ -1,5 +1,3 @@
-// `amp hook` – called by Claude Code command hooks (E2). Must never break or noticeably slow the agent:
-// every error is swallowed (logged locally), exit code is always 0.
 import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";

@@ -1,6 +1,3 @@
-// Reads the token from the terminal without echo (#7): it must not end up in the scrollback,
-// screenshots or a chat with Claude.
-
 const CTRL_C = "\x03";
 const CTRL_D = "\x04";
 const CTRL_U = "\x15";
@@ -9,15 +6,13 @@ const ESCAPE_SEQUENCES = /\x1b(?:\[[0-9;?]*[~A-Za-z]|O[A-Za-z])?/g;
 
 export type SecretInput = { value: string; done: boolean; aborted: boolean };
 
-/** Applies typed or pasted terminal input to the secret read so far (pure, for tests). */
 export function applySecretKeys(value: string, chunk: string): SecretInput {
-  // drop escape sequences (arrow keys, bracketed paste markers) instead of adding their letters
   const text = chunk.replace(ESCAPE_SEQUENCES, "");
   for (const ch of text) {
     if (ch === "\r" || ch === "\n" || ch === CTRL_D) return { value, done: true, aborted: false };
-    if (ch === CTRL_C) return { value, done: false, aborted: true }; // Ctrl+C
+    if (ch === CTRL_C) return { value, done: false, aborted: true };
     if (ch === DELETE || ch === "\b") value = value.slice(0, -1);
-    else if (ch === CTRL_U) value = ""; // Ctrl+U
+    else if (ch === CTRL_U) value = "";
     else if (ch >= " ") value += ch;
   }
   return { value, done: false, aborted: false };

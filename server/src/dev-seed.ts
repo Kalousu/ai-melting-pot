@@ -1,7 +1,3 @@
-// Local development only: fills a relay database with demo data (fictional people and repo).
-//   AMP_DB_PATH=./data/dev.sqlite bun server/src/dev-seed.ts
-// then: AMP_DB_PATH=./data/dev.sqlite AMP_DEV_LOGIN=1 bun server/src/main.ts
-//       open http://localhost:8787/auth/dev?login=demo-anna
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { SCHEMA_VERSION, type ClientEvent, type DraftEvent } from "@amp/shared";
@@ -41,7 +37,6 @@ const ingestGh = (m: { event: DraftEvent; person: string | null }[]) => m.forEac
 ingestGh(issueEvents(ctx, { number: 42, title: "Login mit GitHub", state: "open", assignees: [{ login: "demo-anna" }], updated_at: at(180) }));
 ingestGh(issueEvents(ctx, { number: 51, title: "Warenkorb-API", state: "open", assignees: [{ login: "demo-ben" }], updated_at: at(170) }));
 ingestGh(issueEvents(ctx, { number: 57, title: "Suche beschleunigen", state: "open", assignees: [{ login: "demo-cem" }], updated_at: at(160) }));
-// states of the issue view (#33): left behind, nobody on it, pushed without an agent
 const DAY = 24 * 60;
 ingestGh(issueEvents(ctx, { number: 49, title: "Passwort zurücksetzen", state: "open", assignees: [], updated_at: at(9 * DAY) }));
 ingestGh(issueEvents(ctx, { number: 58, title: "Rabattcodes", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(4 * DAY) }));

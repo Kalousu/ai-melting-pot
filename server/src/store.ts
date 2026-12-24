@@ -1,4 +1,3 @@
-// Event store: append with seq + dedup by id, cursor reads, session state (K3, requirement 4).
 import type { Database } from "bun:sqlite";
 import {
   issueFromBranch,
@@ -13,7 +12,6 @@ import type { Identity } from "./auth.ts";
 export type AppendResult = {
   stored: { id: string; seq: number; duplicate: boolean }[];
   rejected: { id: string; reason: string }[];
-  /** Only newly stored events, in seq order (for broadcast and rules). */
   fresh: StoredEvent[];
 };
 
@@ -23,10 +21,6 @@ export function rowToEvent(r: EventRow): StoredEvent {
   return { ...(JSON.parse(r.body) as DraftEvent), seq: r.seq, identity: r.identity, person: r.person, critical: r.critical === 1 };
 }
 
-/**
- * Append validated events. identity comes from the token (never from the client);
- * null only for relay/GitHub producers.
- */
 export function appendEvents(db: Database, identity: Identity | null, drafts: DraftEvent[], person: string | null = identity?.person ?? null): AppendResult {
   const result: AppendResult = { stored: [], rejected: [], fresh: [] };
   const findById = db.query("SELECT seq, identity FROM events WHERE id = ?");
@@ -64,7 +58,6 @@ export function appendEvents(db: Database, identity: Identity | null, drafts: Dr
   return result;
 }
 
-/** Keeps the sessions table (presence) in step with agent events. */
 function updateSession(db: Database, identity: Identity, e: StoredEvent): void {
   if (!e.session_id) return;
   const cur = db.query("SELECT branch, issue, issue_source FROM sessions WHERE session_id = ?").get(e.session_id) as
@@ -115,7 +108,6 @@ export function markNeedsHelp(db: Database, sessionId: string): void {
   db.query("UPDATE sessions SET needs_help = 1 WHERE session_id = ?").run(sessionId);
 }
 
-/** Cursor read: events with seq > after. seq has no gaps today, but callers must not rely on that. */
 export function readEvents(db: Database, after: number, limit: number): EventsPage {
   const rows = db
     .query("SELECT seq, body, identity, person, critical FROM events WHERE seq > ? ORDER BY seq LIMIT ?")
@@ -129,13 +121,11 @@ export function headSeq(db: Database): number {
   return (db.query("SELECT coalesce(max(seq), 0) AS s FROM events").get() as { s: number }).s;
 }
 
-// ---- delivery cursor per identity (K3) ----
 export function getCursor(db: Database, identityId: number): number {
   const r = db.query("SELECT last_seq FROM cursors WHERE identity_id = ?").get(identityId) as { last_seq: number } | null;
   return r?.last_seq ?? 0;
 }
 
-/** Cursors only move forward. */
 export function advanceCursor(db: Database, identityId: number, seq: number): number {
   db.query(
     `INSERT INTO cursors (identity_id, last_seq) VALUES (?, ?)
@@ -144,7 +134,6 @@ export function advanceCursor(db: Database, identityId: number, seq: number): nu
   return getCursor(db, identityId);
 }
 
-// ---- "new since last visit" per person ----
 export function getLastVisit(db: Database, personId: number): number {
   const r = db.query("SELECT last_seq FROM visits WHERE person_id = ?").get(personId) as { last_seq: number } | null;
   return r?.last_seq ?? 0;

@@ -88,7 +88,6 @@ describe("GitHub login (E11)", () => {
 
   test("unknown accounts and forged state are refused", async () => {
     const { app } = setup(githubFake("stranger"));
-    // not enabled: back to the login page with a notice, no session cookie (#15)
     const refused = await login(app);
     expect(refused.status).toBe(302);
     expect(refused.headers.get("location")).toBe("/?login=not-enabled");
@@ -161,11 +160,9 @@ describe("dashboard API", () => {
     const body = (await res.json()) as { identity: string; token: string };
     expect(body.identity).toBe("katrin-laptop");
     expect(identityByToken(db, body.token)?.name).toBe("katrin-laptop");
-    // the same name again is refused unless replacing is asked for explicitly (#14)
     const plain = (await app.fetch(req("/api/my/identities", { method: "POST", body: JSON.stringify({ suffix: "laptop" }), cookie })))!;
     expect(plain.status).toBe(409);
     expect(identityByToken(db, body.token)?.name).toBe("katrin-laptop");
-    // replace: old token stops working
     const again = (await (await app.fetch(req("/api/my/identities", { method: "POST", body: JSON.stringify({ suffix: "laptop", replace: true }), cookie })))!.json()) as { token: string };
     expect(identityByToken(db, body.token)).toBeNull();
     expect(identityByToken(db, again.token)?.name).toBe("katrin-laptop");
@@ -251,7 +248,6 @@ describe("dashboard bundle", () => {
   });
 });
 
-// ---- view logic ----
 describe("sidebar project", () => {
   test("shows the most frequent repo of recent events", () => {
     const ev = (project: string) => ({ project }) as StoredEvent;
@@ -308,12 +304,9 @@ describe("view logic (A6)", () => {
   });
 
   test("long absence: load at most the newest window, say when events are left out (#11)", () => {
-    // recent visit: from the visit on, nothing skipped
     expect(feedStart(98_500, 100_000)).toEqual({ after: 98_500, skipped: false });
-    // weeks away: jump to the newest 20 000 instead of stopping in the old gap
     expect(feedStart(10, 100_000)).toEqual({ after: 80_000, skipped: true });
     expect(feedStart(10, 100_000, 500)).toEqual({ after: 99_500, skipped: true });
-    // small relay: everything fits
     expect(feedStart(0, 900)).toEqual({ after: 0, skipped: false });
   });
 
@@ -343,14 +336,10 @@ describe("view logic (A6)", () => {
 
   test("merge after reconnect: no duplicates, seq order, newest kept (#10)", () => {
     const [a, b, c, d, e] = evs;
-    // live event arrived before the catch-up page that overlaps it
     expect(mergeEvents([a!, b!, e!], [c!, d!, e!]).map((x) => x.seq)).toEqual([a!.seq, b!.seq, c!.seq, d!.seq, e!.seq]);
-    // plain live append, then the same event again
     const once = mergeEvents([a!], [b!]);
     expect(mergeEvents(once, [b!])).toEqual([a!, b!]);
-    // nothing new keeps the same array (no re-render)
     expect(mergeEvents(once, [])).toBe(once);
-    // cap keeps the newest
     expect(mergeEvents([a!, b!], [c!, d!], 3).map((x) => x.seq)).toEqual([b!.seq, c!.seq, d!.seq]);
   });
 });

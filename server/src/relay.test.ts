@@ -106,8 +106,8 @@ describe("events: seq, dedup, cursor (K3)", () => {
   test("partial replay after relay outage: all arrive once, in a stable order", async () => {
     const { app, db, katrin } = setup();
     const all = Array.from({ length: 10 }, () => ev("tool.succeeded", { tool: "Read", tool_use_id: crypto.randomUUID() }));
-    await post(app, katrin, { events: all.slice(0, 4) }); // relay acked 4, then went down
-    await post(app, katrin, { events: all }); // outbox resends everything it is not sure about
+    await post(app, katrin, { events: all.slice(0, 4) });
+    await post(app, katrin, { events: all });
     const ids = (db.query("SELECT id FROM events ORDER BY seq").all() as { id: string }[]).map((r) => r.id);
     expect(ids).toEqual(all.map((e) => e.id));
   });
@@ -190,7 +190,7 @@ describe("error thresholds (requirement 6)", () => {
     expect(published).not.toContain("alert.threshold");
     await post(app, katrin, { events: [failed("bash:exit code <n>")] });
     expect(published.filter((t) => t === "alert.threshold")).toHaveLength(1);
-    await post(app, katrin, { events: [failed("bash:exit code <n>")] }); // 4th: no second alert in window
+    await post(app, katrin, { events: [failed("bash:exit code <n>")] });
     expect(published.filter((t) => t === "alert.threshold")).toHaveLength(1);
     expect((db.query("SELECT needs_help FROM sessions").get() as { needs_help: number }).needs_help).toBe(1);
     const alert = db.query("SELECT identity, critical, body FROM events WHERE type = 'alert.threshold'").get() as { identity: string; critical: number; body: string };

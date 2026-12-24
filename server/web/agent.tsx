@@ -1,4 +1,3 @@
-// Agent detail (#33, requirement 3): one session with its warning, summaries and log. Read-only in Phase 1.
 import { useEffect, useMemo, useState } from "react";
 import type { SessionDetail, StoredEvent } from "@amp/shared";
 import { alertTitle, describe, relTime } from "./lib.ts";

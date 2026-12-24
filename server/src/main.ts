@@ -1,4 +1,3 @@
-// Relay entry point: one Bun process, one SQLite file (E10). Caddy terminates HTTPS in front (E11).
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { createApp, type WsData } from "./app.ts";

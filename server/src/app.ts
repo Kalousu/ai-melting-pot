@@ -1,4 +1,3 @@
-// Relay app: routing for connector API. Dashboard, GitHub and auth routes are added by their modules.
 import type { Database } from "bun:sqlite";
 import type { Server, ServerWebSocket } from "bun";
 import { EventsPageQuerySchema, PostEventsRequestSchema, type ClientEvent, type StoredEvent } from "@amp/shared";
@@ -11,7 +10,6 @@ import { z } from "zod";
 
 export type WsData = { person: string; personId: number };
 
-/** A route returns a Response, undefined (not mine) or null (handled WebSocket upgrade). */
 type NotMine = undefined;
 type UpgradedToWebSocket = null;
 type RouteResult = Response | NotMine | UpgradedToWebSocket;
@@ -20,7 +18,6 @@ export type Route = (req: Request, url: URL, server: Server<WsData> | null) => P
 export type AppContext = {
   db: Database;
   now: () => Date;
-  /** Broadcast newly stored events (dashboard WebSocket). */
   publish: (events: StoredEvent[]) => void;
 };
 
@@ -28,7 +25,6 @@ export type App = {
   ctx: AppContext;
   fetch: (req: Request, server?: Server<WsData> | null) => Promise<Response | undefined>;
   use: (route: Route) => void;
-  /** Store events from an identity (or relay-internal with null), run rules, broadcast. */
   ingest: typeof ingest;
 };
 
@@ -61,7 +57,6 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
     return id;
   };
 
-  // ---- connector API ----
   routes.push(async (req, url) => {
     if (url.pathname === "/healthz") return json({ ok: true });
 
@@ -69,7 +64,6 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
       const identity = requireIdentity(req);
       const parsed = PostEventsRequestSchema.safeParse(await readJson(req));
       if (!parsed.success) return error(400, "invalid events: " + parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-      // zod infers a non-distributed union here; the runtime value is a valid ClientEvent[]
       const res = ingest(ctx, identity, parsed.data.events as ClientEvent[]);
       return json({ stored: res.stored, rejected: res.rejected });
     }
@@ -97,7 +91,6 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
       const s = ctx.db.query("SELECT identity_id, paused FROM sessions WHERE session_id = ?").get(control[1]!) as
         | { identity_id: number; paused: number }
         | null;
-      // Restrictions only. Unknown or foreign session → no restriction known.
       return json({ paused: !!s && s.identity_id === identity.id && s.paused === 1 });
     }
     return undefined;
@@ -129,7 +122,6 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
   return app;
 }
 
-/** Client IP; behind the local reverse proxy (Caddy) the first X-Forwarded-For entry is used. */
 export function clientIp(req: Request, server: Server<WsData> | null): string {
   const direct = server?.requestIP(req)?.address ?? "local";
   const loopback = direct === "127.0.0.1" || direct === "::1" || direct === "::ffff:127.0.0.1" || direct === "local";

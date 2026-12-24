@@ -72,7 +72,6 @@ describe("event schema", () => {
 
 describe("redaction", () => {
   const cases: [string, string][] = [
-    // fake secrets are split so the repo guard (scripts/guard.ts) does not see them as real ones
     ["token " + "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789 end", "ghp_"],
     ["key " + "sk-ant-" + "api03-abcdefghijklmnopqrstuv", "sk-ant"],
     ["AKIA" + "ABCDEFGHIJKLMNOP", "AKIA"],

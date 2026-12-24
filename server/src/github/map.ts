@@ -1,5 +1,3 @@
-// GitHub payloads (webhook or REST polling) → events. Same stable ids from both paths,
-// so a webhook and a later poll of the same fact dedup in the event store (E15).
 import type { Database } from "bun:sqlite";
 import {
   SCHEMA_VERSION,
@@ -12,7 +10,6 @@ import {
   type Payload,
 } from "@amp/shared";
 
-/** Deterministic UUID (v8 layout) from a string. */
 export function stableUuid(key: string): string {
   const h = new Bun.CryptoHasher("sha256").update(key).digest("hex");
   const v = (parseInt(h[16]!, 16) & 0x3) | 0x8;
@@ -45,7 +42,6 @@ export type GhPull = {
 
 export type GhContext = { db: Database; project: string; now: Date };
 
-/** Only logins of known team members are stored (privacy: no data about outsiders). */
 export function teamLogin(db: Database, user: GhUser): string | null {
   const login = user?.login;
   if (!login || !/^[A-Za-z0-9-]{1,39}$/.test(login)) return null;
@@ -111,7 +107,6 @@ export function issueEvents(ctx: GhContext, i: GhIssue): Mapped[] {
   return out;
 }
 
-/** Current PR state for the issue view (#33); like `issues`, older data never overwrites newer. */
 function upsertPull(ctx: GhContext, pr: GhPull, linked: number[]): void {
   const state = pr.merged_at ? "merged" : pr.state === "closed" ? "closed" : "open";
   ctx.db

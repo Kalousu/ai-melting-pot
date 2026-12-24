@@ -1,4 +1,3 @@
-// SQLite access + file-based migrations (no ORM, E10).
 import { Database } from "bun:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";

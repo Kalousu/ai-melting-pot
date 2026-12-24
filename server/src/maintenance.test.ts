@@ -22,7 +22,7 @@ test("retention removes old events and sessions but never resets seq", () => {
   appendEvents(db, identity, [ev("old", daysAgo(100), "session.started", { source: "startup" }), ev("old", daysAgo(100), "session.ended", { reason: "other" })]);
   const head = headSeq(db);
   const r = prune(db, 90, now);
-  expect(r.events).toBe(1); // newest kept so seq continues above every cursor
+  expect(r.events).toBe(1);
   expect(r.sessions).toBe(1);
   appendEvents(db, identity, [ev("new", daysAgo(0), "session.started", { source: "startup" })]);
   expect(headSeq(db)).toBe(head + 1);

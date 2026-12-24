@@ -1,5 +1,3 @@
-// Pure mapping: Claude Code hook input → events (allowlist, V4) + hook output + new local state.
-// Never forwards prompt, tool_response, last_assistant_message or file contents.
 import { posix, win32 } from "node:path";
 import {
   LIMITS,
@@ -33,13 +31,11 @@ export const SUMMARY_REASON =
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
-// The path style is taken from the path itself, not from the platform, so Linux CI covers Windows too (#6).
 const GIT_BASH_DRIVE = /^\/([a-z])(?=\/)/i;
 const isWindowsPath = (p: string) => /^(?:[a-z]:[\\/]|\\\\)/i.test(p);
 
 const OUTSIDE_REPO = "(outside repo)";
 
-/** Repo-relative path with "/", or a neutral marker for files outside the repo (no home paths leave the machine). */
 export function safePath(p: string, root: string | null): string {
   const windows = isWindowsPath(p) || (root !== null && isWindowsPath(root));
   const { isAbsolute, relative } = windows ? win32 : posix;
@@ -62,11 +58,6 @@ function repoFilesNamedByAgent(files: unknown, root: string | null): string[] {
   return [...new Set(relative)].slice(0, LIMITS.listItems);
 }
 
-/**
- * Matches every spelling of a Windows path: C:\x, C:/x, C:\\x (escaped), /c/x (Git Bash), /mnt/c/x (WSL), any case.
- * For the home directory also without drive, with its 8.3 short name (LONGNA~1) and as Claude's project
- * folder name (C--Users-name), because each of them contains the user name.
- */
 function windowsPathPattern(path: string, isHome: boolean): RegExp {
   const parts = path.split(/[\\/]+/).filter(Boolean);
   const drive = /^[a-z]:$/i.test(parts[0] ?? "") ? parts.shift()![0]! : null;
@@ -78,7 +69,6 @@ function windowsPathPattern(path: string, isHome: boolean): RegExp {
   return new RegExp(isHome ? `${spelled}|${claudeProjectFolder}` : spelled, "giu");
 }
 
-/** Removes repo root and home directory from free text (commands, errors). */
 export function scrubPaths(text: string, root: string | null, home: string): string {
   const scrub = (t: string, path: string, by: string, isHome: boolean) =>
     isWindowsPath(path) ? t.replace(windowsPathPattern(path, isHome), by) : t.split(path).join(by);
@@ -113,7 +103,7 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
   const events: ClientEvent[] = [];
   const sid = str(input.session_id) ?? null;
   const ev = str(input.hook_event_name) ?? "";
-  if (!state.project) return { events, state }; // not a reported project
+  if (!state.project) return { events, state };
 
   const issue = () => state.issue ?? (state.branch ? issueFromBranch(state.branch) : null);
   const push = <T extends ConnectorEventType>(type: T, payload: Payload<T>) =>
@@ -135,7 +125,6 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
   const target = toolTarget(tool, input.tool_input, state.repo_root, ctx.home);
   const base = { tool: sanitizeText(tool, LIMITS.shortText), tool_use_id: toolUseId, ...(agentId ? { agent_id: agentId } : {}), ...(target ? { target } : {}) };
 
-  // failures the hooks never saw (V3)
   for (const f of transcriptFailures) {
     if (state.failed_ids.includes(f.tool_use_id)) continue;
     state.failed_ids.push(f.tool_use_id);
@@ -162,7 +151,6 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
       break;
     }
     case "UserPromptSubmit": {
-      // only the issue number, never the prompt text (E13)
       const refs = issueRefsFromText(str(input.prompt) ?? "");
       if (refs.length) state.issue = refs[0]!;
       state.work_since_prompt = 0;

@@ -29,7 +29,6 @@ type Me = { person: string; name: string; last_visit_seq: number; head_seq: numb
 const FEED_PAGE = 1000;
 const EARLIER_EVENTS_FOR_LOG = 1500;
 
-/** Reads the feed after `after`, at most 20 pages (= MAX_EVENTS); `next_after` is the last seq read. */
 async function loadFeed(after: number): Promise<{ events: StoredEvent[]; next_after: number }> {
   const events: StoredEvent[] = [];
   for (let i = 0; i < MAX_EVENTS / FEED_PAGE; i++) {
@@ -83,24 +82,19 @@ function App() {
   const [tick, setTick] = useState(0);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // events since the last visit were left out because there were too many (#11)
   const [skipped, setSkipped] = useState(false);
   const presenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // highest seq known to be loaded without gaps; catch-up after a reconnect starts here (#10)
   const gaplessUpTo = useRef(0);
 
   const loadPresence = useCallback(() => {
     api<PresenceRow[]>("/api/presence").then(setPresence).catch(() => {});
   }, []);
 
-  // first load; on failure the page offers a retry instead of hanging on "Lade …" (#12)
   const load = useCallback(async () => {
     setLoadError(null);
     try {
       const m = await api<Me>("/api/me");
-      // presence and issue titles are optional: without them the rest still works (presence reloads on events)
       const [p, i] = await Promise.all([api<PresenceRow[]>("/api/presence").catch(() => []), api<Issue[]>("/api/issues").catch(() => [])]);
-      // since the last visit, plus ~1500 earlier events for the log; never more than MAX_EVENTS, newest first (#11)
       const start = feedStart(Math.max(0, Math.min(m.last_visit_seq, m.head_seq - EARLIER_EVENTS_FOR_LOG)), m.head_seq);
       const feed = await loadFeed(start.after);
       gaplessUpTo.current = feed.next_after;
@@ -120,7 +114,6 @@ function App() {
     void load();
   }, [load]);
 
-  // live updates; after every (re)connect fetch what was missed while offline (#10)
   useEffect(() => {
     if (!ready) return;
     let ws: WebSocket | null = null;
@@ -132,9 +125,7 @@ function App() {
       let caughtUp = false;
       socket.onopen = async () => {
         try {
-          // subscribed before these requests, so live events cover everything after them
           const { head_seq } = await api<Me>("/api/me");
-          // after a very long time offline, jump to the newest MAX_EVENTS instead of loading the old gap first (#11)
           const start = feedStart(gaplessUpTo.current, head_seq);
           const feed = await loadFeed(start.after);
           if (stop || ws !== socket) return;
@@ -154,7 +145,7 @@ function App() {
             stop = true;
             setLoggedOut(true);
           }
-          socket.close(); // retry the whole connect, including the catch-up
+          socket.close();
         }
       };
       socket.onclose = () => {
@@ -166,7 +157,6 @@ function App() {
         const msg = JSON.parse(String(m.data)) as DashboardServerMessage;
         if (msg.kind !== "event") return;
         setEvents((prev) => mergeEvents(prev, [msg.event], MAX_EVENTS));
-        // before the catch-up finished, the gap below this event may still be open
         if (caughtUp) gaplessUpTo.current = Math.max(gaplessUpTo.current, msg.event.seq);
         if (presenceTimer.current) clearTimeout(presenceTimer.current);
         presenceTimer.current = setTimeout(loadPresence, 500);
@@ -627,7 +617,6 @@ function Setup({ login }: { login: string }) {
             </button>
             {action === "invalid" && <span className="field-error">Nur Kleinbuchstaben, Ziffern und Bindestriche, höchstens 20 Zeichen.</span>}
             {action === "replace" && (
-              // replacing cuts off a running connector until the new token is entered (#14)
               <span className="replace-warning" role="note">
                 <code>{name}</code> gibt es schon. Ein neues Token macht das bisherige sofort ungültig: Ein laufender Connector mit diesem Namen sendet dann
                 nichts mehr, bis du das neue Token einträgst. Für einen weiteren Rechner lieber einen neuen Namen wählen.

@@ -1,4 +1,3 @@
-// Bundles the React dashboard in memory at startup (Bun.build, no Vite – E10).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { StaticAssets } from "./routes.ts";
@@ -21,7 +20,6 @@ export const INDEX_HTML = `<!doctype html>
 </body>
 </html>`;
 
-/** Self-hosted fonts (#5, SIL OFL, licenses next to them): the dashboard loads nothing from other hosts. */
 export const FONT_FILES = ["hanken-grotesk.woff2", "jetbrains-mono.woff2"] as const;
 
 export async function buildAssets(): Promise<StaticAssets> {

@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-// amp – connector CLI: hook | mcp | install | uninstall | disconnect | connect | status | flush
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { buildDev, buildRelease, type Release } from "./build.ts";
@@ -31,7 +30,6 @@ const INSTALL_USAGE = `usage: amp install [--relay https://<dashboard>] [--proje
   First install: run inside the team repo; the token is asked for (hidden) or read from AMP_TOKEN / stdin.
   Update: git pull in your clone, then amp install (installs the newest connector-v<x.y.z> tag).`;
 
-/** Token never echoed (#7): hidden terminal input, else AMP_TOKEN or stdin (pipe). */
 async function readToken(): Promise<string> {
   if (!process.stdin.isTTY) return await Bun.stdin.text();
   if (!canReadHidden()) throw new Error("cannot hide terminal input here; pass the token via AMP_TOKEN or stdin instead");
@@ -50,7 +48,7 @@ async function main(): Promise<number> {
       } catch (e) {
         log(`hook error: ${(e as Error).message}`);
       }
-      return 0; // never block the agent because of the connector
+      return 0;
     }
     case "mcp":
       await runMcp();
@@ -118,10 +116,6 @@ async function main(): Promise<number> {
   }
 }
 
-/**
- * install: pick the release (newest tag of the clone, --version, --dev, or the running release itself),
- * build it if needed, then let that release register itself, so hook list and code always match (ADR 0003).
- */
 async function installCommand(): Promise<number> {
   const cfg = loadConfig();
   const relayUrl = arg("relay") ?? cfg?.relay_url;

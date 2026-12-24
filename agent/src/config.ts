@@ -1,4 +1,3 @@
-// Connector configuration (~/.config/amp/config.json) and token file (mode 600).
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -6,13 +5,9 @@ import { paths } from "./paths.ts";
 
 export const ConfigSchema = z.object({
   relay_url: z.url(),
-  /** Only sessions in these repos (normalized remotes) are reported. Nothing else leaves the machine. */
   projects: z.array(z.string()).default([]),
-  /** Emergency brake: true → hooks do nothing at all. */
   disconnected: z.boolean().default(false),
-  /** Require a run summary before stopping (E14). */
   require_summary: z.boolean().default(true),
-  /** Installed release that hooks, MCP server and `amp` run (ADR 0003). */
   connector: z.object({ version: z.string(), path: z.string(), source: z.string().optional() }).optional(),
 });
 export type Config = z.infer<typeof ConfigSchema>;

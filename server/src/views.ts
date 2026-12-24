@@ -1,5 +1,3 @@
-// Read-only views for the dashboard (#33): open issues, one issue, one agent session.
-// All of them are derived from events, sessions, issues and pulls; nothing is stored here.
 import type { Database } from "bun:sqlite";
 import {
   CLOSED_WINDOW_MS,
@@ -36,21 +34,15 @@ type PullRow = Omit<PullInfo, "draft"> & { draft: number; linked_issues: string 
 const PULL_SELECT = "SELECT number, title, branch, state, draft, linked_issues, updated_at FROM pulls";
 const toPull = ({ linked_issues: _, draft, ...r }: PullRow): PullInfo => ({ ...r, draft: draft === 1 });
 
-/** Latest of several ISO timestamps (with or without milliseconds). */
 function latestTimestamp(...ts: (string | null | undefined)[]): string | null {
   const ms = ts.filter((t): t is string => !!t).map((t) => Date.parse(t));
   return ms.length ? new Date(Math.max(...ms)).toISOString() : null;
 }
 
-/**
- * Which issue an event belongs to: a manual assignment covers the whole session (it corrects a wrong one, E13),
- * otherwise the event's own issue, otherwise the issue its session got later. Needs aliases e and s.
- */
 const EFFECTIVE_ISSUE = "CASE WHEN s.issue_source = 'manual' THEN s.issue ELSE coalesce(e.issue, s.issue) END";
 
 const issueKey = (project: string, number: number) => `${project}#${number}`;
 
-/** Newest PR in this state per linked issue. */
 function pullsByIssue(db: Database, state: PullInfo["state"]): Map<string, PullInfo> {
   const out = new Map<string, PullInfo>();
   const rows = db.query(`${PULL_SELECT.replace("SELECT", "SELECT project,")} WHERE state = ? ORDER BY updated_at`).all(state) as (PullRow & { project: string })[];
@@ -90,7 +82,6 @@ export function openIssues(db: Database, now = new Date()): IssueRow[] {
 
   const pulls = pullsByIssue(db, "open");
 
-  // by seq (index), because outbox replays and polling can store older events late: look at a few and take the newest
   const lastEvent = db.query(
     `SELECT max(ts) AS ts FROM (
        SELECT e.ts FROM events e LEFT JOIN sessions s ON s.session_id = e.session_id
@@ -113,7 +104,6 @@ export function openIssues(db: Database, now = new Date()): IssueRow[] {
   });
 }
 
-/** What was finished lately. The time comes from the close event: updated_at also moves with later comments. */
 export function closedIssues(db: Database, now = new Date()): ClosedIssueRow[] {
   const rows = db
     .query(
@@ -128,7 +118,6 @@ export function closedIssues(db: Database, now = new Date()): ClosedIssueRow[] {
 
 type Params = Record<string, string | number | null>;
 
-/** Tool calls, failures, edited files and the newest timestamp over a set of events (`from` defines the CTE scope). */
 function toolStats(db: Database, from: string, params: Params): { stats: ToolStats; newest: string | null } {
   const { newest, ...counts } = db
     .query(
@@ -157,7 +146,6 @@ function timeline(db: Database, from: string, params: Params, hidden: string[]):
   return { events: rows.slice(0, MAX_TIMELINE).map(rowToEvent), truncated: rows.length > MAX_TIMELINE };
 }
 
-/** The "why" of an issue or a session (K4), also when the timeline is too long to still show it. */
 function decisions(db: Database, from: string, params: Params): Decision[] {
   const rows = db
     .query(`${from} SELECT e.seq, e.body, e.identity, e.person, e.critical FROM scope e WHERE e.type = 'decision.published' ORDER BY e.ts DESC, e.seq DESC LIMIT ${MAX_DECISIONS}`)
@@ -165,10 +153,6 @@ function decisions(db: Database, from: string, params: Params): Decision[] {
   return rows.map(rowToEvent).filter((e) => e.type === "decision.published");
 }
 
-/**
- * Events of one issue: own number, sessions on this issue, and PRs that link it next to others.
- * CROSS JOIN fixes the join order: small side first. Left to the planner, both joins walk all events.
- */
 export const ISSUE_SCOPE = `
   WITH hits(seq) AS (
     SELECT seq FROM events WHERE issue = $n
@@ -178,7 +162,6 @@ export const ISSUE_SCOPE = `
     SELECT e.* FROM hits CROSS JOIN events e ON e.seq = hits.seq LEFT JOIN sessions s ON s.session_id = e.session_id
     WHERE ($project IS NULL OR e.project = $project) AND (e.type IN ('pr.opened', 'pr.merged') OR ${EFFECTIVE_ISSUE} = $n)
   )`;
-// an issue's history is about results; single failures only matter in the agent's own log (A6)
 const ISSUE_HIDDEN = ["tool.started", "tool.succeeded", "tool.failed", "session.idle", "session.ended"];
 
 export function issueDetail(db: Database, number: number, withTools: boolean, now = new Date()): IssueDetail | null {

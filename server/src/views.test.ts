@@ -111,10 +111,10 @@ describe("recently closed issues (#33)", () => {
     closed(1, 13 * DAY, { assignees: [{ login: "kevin" }] });
     closed(2, 60);
     closed(3, 15 * DAY);
-    closed(4, 20 * DAY, { updated_at: ago(5) }); // closed long ago, commented just now
+    closed(4, 20 * DAY, { updated_at: ago(5) });
     s.issue(5, "Open", 60);
     s.pull(70, "Closes #2", 90, { state: "closed", merged_at: ago(60), updated_at: ago(60) });
-    s.pull(71, "Closes #1", 13 * DAY, { state: "closed" }); // not merged
+    s.pull(71, "Closes #1", 13 * DAY, { state: "closed" });
     expect(closedIssues(s.db, NOW)).toMatchObject([
       { number: 2, closed_at: ago(60), assignees: [], pull: { number: 70, state: "merged" } },
       { number: 1, closed_at: ago(13 * DAY), assignees: ["kevin"], pull: null },
@@ -136,7 +136,6 @@ describe("issue detail (#33)", () => {
   test("history without single tool calls, files counted, tools on request", () => {
     const s = setup();
     s.issue(42, "Login", 3 * DAY, { assignees: [{ login: "katrin" }] });
-    // the session starts without an issue number; the start still belongs to the issue's history
     s.send(s.katrin, start("a", 60, "main"), edit("a", 50, "a.ts", 42), edit("a", 49, "a.ts", 42), edit("a", 48, "b.ts", 42), edit("a", 47, "(outside repo)", 42), fail("a", 46), summary("a", 40, 42), ev("a", 39, "session.idle", { summary_requested: false }));
     const d = issueDetail(s.db, 42, false, NOW)!;
     expect(d.issue).toMatchObject({ title: "Login", state: "open", assignees: ["katrin"] });
@@ -152,7 +151,7 @@ describe("issue detail (#33)", () => {
     s.issue(51, "Cart", DAY);
     s.send(s.katrin, start("a", 60, "42-login"), edit("a", 50, "a.ts", 42), summary("a", 40, 42));
     assignIssueManually(s.db, "a", 51);
-    s.send(s.katrin, summary("a", 5, 42)); // the connector still sends the old number
+    s.send(s.katrin, summary("a", 5, 42));
     expect(issueDetail(s.db, 42, true, NOW)).toMatchObject({ events: [], sessions: [], calls: 0, last_activity: ago(DAY) });
     expect(issueDetail(s.db, 51, false, NOW)!.events.map((e) => e.type)).toEqual(["summary.published", "summary.published", "session.started"]);
     const rows = new Map(openIssues(s.db, NOW).map((r) => [r.number, r]));

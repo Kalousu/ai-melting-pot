@@ -1,10 +1,3 @@
-// Admin CLI for the relay operator (run on the server).
-//   bun server/src/admin.ts add-person <github-login> <name>
-//   bun server/src/admin.ts disable-person <github-login>
-//   bun server/src/admin.ts create-identity <github-login> <identity-name>   → prints token once
-//   bun server/src/admin.ts rotate-token <identity-name>                     → prints new token once
-//   bun server/src/admin.ts revoke <identity-name>
-//   bun server/src/admin.ts list
 import { addPerson, createIdentity, revokeIdentity, rotateIdentityToken, setPersonEnabled } from "./auth.ts";
 import { loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";

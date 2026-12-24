@@ -44,6 +44,7 @@ export const SessionContextSchema = z.object({
       }),
     )
     .max(CONTEXT_LIMITS.decisions),
+  withdrawn_decisions: z.array(z.object({ id: z.uuid(), title: shortText, by: shortText, at: z.iso.datetime(), own: z.boolean() })).default([]),
   changed_elsewhere: z
     .array(
       z.object({

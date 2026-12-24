@@ -26,7 +26,7 @@ Legende Phase: siehe `05_Phasenplan.md`.
 | K1 | Datei-Claims mit Sperre | Ändern | 2 | **Hinweis statt Sperre** (ADR 0004): Wer eine Datei ändern will, die auf einem anderen offenen Branch schon geändert wurde, erfährt es vorher. Bei 8 Personen wertvoller als zu zweit |
 | K2 | Live-Kontext für Agenten | Übernehmen | 2 | Per Hook-Pull; Channel-Push erst Phase 4 |
 | K3 | Zustellung mit Sequenz und Cursor | Übernehmen, vereinfacht | 1 | Ohne Ping-Check, ohne Sperre bei unbestätigten Events |
-| K4 | Entscheidungen explizit melden | Übernehmen | 2 | Tool `publish_decision` im lokalen MCP-Server |
+| K4 | Entscheidungen explizit melden | Übernehmen | 2 | Tool `publish_decision` im lokalen MCP-Server; Liste im Dashboard, jede Person kann eine Entscheidung zurückziehen; Ablauf nach 30 Tagen (ADR 0005, Nachtrag) |
 | K5 | Digest und Schiedsrichter-Agent | Verschieben | 4 | Braucht API-Key (Abo auf Server nicht erlaubt); Schiedsrichter bis dahin = Mensch |
 | A1 | Issue-Zuordnung ohne Handarbeit | Neu | 1 | Menschen pflegen Branch-Namen kaum; Zuordnung automatisch (E13) |
 | A2 | Zusammenfassung pro Agenten-Lauf | Neu | 1 | Der Agent schreibt sie selbst, bevor er aufhört; Stop-Hook erzwingt es (E14) |

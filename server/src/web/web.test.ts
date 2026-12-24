@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SCHEMA_VERSION, type ClientEvent, type IssueRow, type SessionDetail, type StoredEvent } from "@amp/shared";
+import { DECISION_LIFETIME_MS, SCHEMA_VERSION, type ClientEvent, type CurrentDecision, type IssueDetail, type IssueRow, type SessionDetail, type StoredEvent } from "@amp/shared";
 import { addPerson, createIdentity, identityByToken } from "../auth.ts";
 import { createApp, type WsData } from "../app.ts";
 import { loadConfig } from "../config.ts";
@@ -26,6 +26,8 @@ import {
   parseRoute,
   projectLabel,
   relTime,
+  validFor,
+  withdrawnIn,
   describe as describeEvent,
   sortIssues,
 } from "../../web/lib.ts";
@@ -141,6 +143,33 @@ describe("dashboard API", () => {
       ((await (await app.fetch(req("/api/visit", { method: "POST", body: JSON.stringify({ seq }), cookie })))!.json()) as { last_visit_seq: number }).last_visit_seq;
     expect(await visit(99)).toBe(1);
     expect(await visit(0)).toBe(1);
+  });
+
+  test("any team member can withdraw a decision and undo it; both stay visible with name and time (#59)", async () => {
+    const { app, db, cookie } = await loggedIn("kevin");
+    const katrin = createIdentity(db, "katrin", "katrin-d").identity;
+    const d = { ...ev("sd", "decision.published", { title: "Prices in cents", decision: "d", reason: "r" }), issue: 46 };
+    const old = { ...ev("sd", "decision.published", { title: "old", decision: "d", reason: "r" }), ts: new Date(Date.now() - DECISION_LIFETIME_MS - 1000).toISOString() };
+    appendEvents(db, katrin, [ev("sd", "session.started", { source: "startup" }), old, d]);
+    const list = async () => (await (await app.fetch(req("/api/decisions", { cookie })))!.json()) as CurrentDecision[];
+    const set = async (id: string, body: object, over: object = {}) => (await app.fetch(req(`/api/decisions/${id}/valid`, { method: "POST", body: JSON.stringify(body), cookie, ...over })))!.status;
+
+    expect(await list()).toMatchObject([{ id: d.id, by: "Katrin", effective_issue: 46, withdrawn: null }]);
+    expect(await set(d.id, { valid: false }, { cookie: undefined })).toBe(401);
+    expect(await set(d.id, { valid: false }, { origin: "https://evil.example" })).toBe(403);
+    expect(await set(d.id, { valid: "no" })).toBe(400);
+    expect(await set(crypto.randomUUID(), { valid: false })).toBe(404);
+    expect(await list()).toMatchObject([{ withdrawn: null }]);
+
+    expect([await set(d.id, { valid: false }), await set(d.id, { valid: false })]).toEqual([200, 200]);
+    expect(await list()).toMatchObject([{ id: d.id, withdrawn: { by: "Kevin", at: expect.any(String) } }]);
+    const detail = (await (await app.fetch(req("/api/issues/46", { cookie })))!.json()) as IssueDetail;
+    expect(detail.decisions[0]!.withdrawn?.by).toBe("Kevin");
+    expect(detail.events[0]).toMatchObject({ type: "decision.withdrawn", person: "kevin", issue: 46, payload: { decision_id: d.id, title: "Prices in cents" } });
+
+    expect(await set(d.id, { valid: true })).toBe(200);
+    expect(await list()).toMatchObject([{ withdrawn: null }]);
+    expect((db.query("SELECT type FROM events WHERE type LIKE 'decision.%' ORDER BY seq").all() as { type: string }[]).map((e) => e.type).slice(2)).toEqual(["decision.withdrawn", "decision.restored"]);
   });
 
   test("only the owner can correct a session's issue", async () => {
@@ -362,6 +391,7 @@ describe("issue view and agent detail (#33)", () => {
     expect(parseRoute("#issues/42")).toEqual({ view: "issues", issue: 42 });
     expect(parseRoute("#agent/ab-12_c")).toEqual({ view: "agent", session: "ab-12_c" });
     expect(parseRoute("#protokoll")).toEqual({ view: "log" });
+    expect(parseRoute("#entscheidungen")).toEqual({ view: "decisions" });
     for (const other of ["", "#", "#issues/0", "#issues/x", "#agent/", "#agent/../x", "#nope"]) expect(parseRoute(other), other).toEqual({ view: "overview" });
   });
 
@@ -424,5 +454,19 @@ describe("issue view and agent detail (#33)", () => {
   test("relative days read as German", () => {
     expect(relTime(ago(24), NOW)).toBe("vor 1 Tag");
     expect(relTime(ago(48), NOW)).toBe("vor 2 Tagen");
+  });
+});
+
+describe("decisions in the dashboard (#59)", () => {
+  test("says how long a decision still applies", () => {
+    const now = Date.parse("2026-12-24T12:00:00Z");
+    expect(["2026-12-24T11:00:00Z", "2026-11-25T12:00:00Z", "2026-11-24T12:00:00Z"].map((ts) => validFor(ts, now))).toEqual(["gilt noch 30 Tage", "gilt noch 1 Tag", "abgelaufen"]);
+  });
+
+  test("the last click counts", () => {
+    const id = crypto.randomUUID();
+    const click = (type: "decision.withdrawn" | "decision.restored") => stored({ ...ev("s", "session.ended", { reason: "other" }), type, payload: { decision_id: id, title: "t" } }, { person: "kevin" });
+    expect(withdrawnIn([click("decision.withdrawn")]).get(id)?.by).toBe("kevin");
+    expect(withdrawnIn([click("decision.withdrawn"), click("decision.restored")]).has(id)).toBe(false);
   });
 });

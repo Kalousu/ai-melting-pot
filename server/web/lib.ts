@@ -1,4 +1,4 @@
-import { STALE_AFTER_MS, type ClosedIssueRow, type Decision, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type SessionDetail, type StoredEvent } from "@amp/shared";
+import { DECISION_LIFETIME_MS, STALE_AFTER_MS, type ClosedIssueRow, type Decision, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type SessionDetail, type StoredEvent, type Withdrawn } from "@amp/shared";
 
 export type Issue = { number: number; title: string; state: string; assignees: string[] };
 
@@ -17,6 +17,8 @@ export type IssueGroup = {
 };
 
 const HIGHLIGHT = new Set([
+  "decision.withdrawn",
+  "decision.restored",
   "pr.opened",
   "pr.merged",
   "git.pushed",
@@ -106,6 +108,10 @@ export function describe(e: StoredEvent): string {
       return `Zusammenfassung: ${e.payload.done}`;
     case "decision.published":
       return `Entscheidung: ${e.payload.title}`;
+    case "decision.withdrawn":
+      return `Entscheidung gilt nicht mehr: ${e.payload.title}`;
+    case "decision.restored":
+      return `Entscheidung gilt wieder: ${e.payload.title}`;
     case "overlap.detected":
       return `${e.payload.path} ist auch auf Branch ${e.payload.other_branch} geändert${e.payload.other_issue ? ` (#${e.payload.other_issue})` : ""}`;
     case "context.injected":
@@ -202,6 +208,20 @@ export function relTime(iso: string, now = Date.now()): string {
 
 export const duration = (iso: string, now = Date.now()): string => relTime(iso, now).replace("vor ", "");
 
+export function validFor(publishedAt: string, now = Date.now()): string {
+  const days = Math.ceil((Date.parse(publishedAt) + DECISION_LIFETIME_MS - now) / 86400_000);
+  return days <= 0 ? "abgelaufen" : days === 1 ? "gilt noch 1 Tag" : `gilt noch ${days} Tage`;
+}
+
+export function withdrawnIn(events: StoredEvent[]): Map<string, Withdrawn> {
+  const withdrawn = new Map<string, Withdrawn>();
+  for (const e of events) {
+    if (e.type === "decision.withdrawn") withdrawn.set(e.payload.decision_id, { by: e.person ?? "unbekannt", at: e.ts });
+    if (e.type === "decision.restored") withdrawn.delete(e.payload.decision_id);
+  }
+  return withdrawn;
+}
+
 export function projectLabel(events: StoredEvent[]): { name: string; path: string } | null {
   const counts = new Map<string, number>();
   for (const e of events.slice(-500)) if (e.project) counts.set(e.project, (counts.get(e.project) ?? 0) + 1);
@@ -211,9 +231,10 @@ export function projectLabel(events: StoredEvent[]): { name: string; path: strin
   return { name: parts.at(-1)!, path: parts.length > 2 ? parts.slice(1).join("/") : top };
 }
 
-export type Route = { view: "overview" | "log" | "setup" } | { view: "issues"; issue: number | null } | { view: "agent"; session: string };
+export type Route = { view: "overview" | "decisions" | "log" | "setup" } | { view: "issues"; issue: number | null } | { view: "agent"; session: string };
 
 export function parseRoute(hash: string): Route {
+  if (hash === "#entscheidungen") return { view: "decisions" };
   if (hash === "#protokoll") return { view: "log" };
   if (hash === "#verbinden") return { view: "setup" };
   if (hash === "#issues") return { view: "issues", issue: null };

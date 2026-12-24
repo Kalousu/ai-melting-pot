@@ -5,7 +5,8 @@ import { createApp } from "./app.ts";
 import { contextsFor } from "./context.ts";
 import { openDb } from "./db.ts";
 import { issueEvents, pullEvents } from "./github/map.ts";
-import { contextCost } from "./maintenance.ts";
+import { contextCost, prune } from "./maintenance.ts";
+import { setDecisionValid } from "./rules/decisions.ts";
 import { assignIssueManually } from "./rules/issue-mapping.ts";
 
 const NOW = new Date("2026-12-24T12:00:00.000Z");
@@ -94,6 +95,31 @@ describe("context for agents (A5, K2, #47)", () => {
     assignIssueManually(s.db, "k", 47);
     const c = await s.contextOf(s.kevin.token, start("me", 1, "47-x"));
     expect(c.last_summary?.done).toBe("belongs to 47");
+  });
+
+  test("decisions expire after 30 days, also for the same issue (#59)", async () => {
+    const s = setup();
+    await s.post(s.katrin.token, [start("k", 40 * DAY, "46-x"), decision("k", 30 * DAY + 1, "expired", 46), decision("k", 30 * DAY - 1, "still valid", 46)]);
+    expect((await s.contextOf(s.kevin.token, start("me", 1, "46-x"))).decisions.map((d) => d.title)).toEqual(["still valid"]);
+  });
+
+  test("a withdrawn decision reaches no agent any more, and whoever may know it is told; undo brings it back (#59)", async () => {
+    const s = setup();
+    const d = decision("k", 10, "cents", 46);
+    await s.post(s.katrin.token, [start("k", 20, "46-x"), d]);
+    const seen = async () => {
+      const other = await s.contextOf(s.kevin.token, start("me", 1, "46-x"));
+      const author = await s.contextOf(s.katrin.token, start("k", 1, "46-x"));
+      return [other, author].map((c) => ({ valid: c.decisions.map((x) => x.title), withdrawn: c.withdrawn_decisions }));
+    };
+    const withdrawn = { id: d.id, title: "cents", by: "Kevin", at: ago(0) };
+    expect(await seen()).toEqual([{ valid: ["cents"], withdrawn: [] }, { valid: [], withdrawn: [] }]);
+    setDecisionValid(s.db, d.id, false, "kalousu", NOW);
+    expect(await seen()).toEqual([{ valid: [], withdrawn: [{ ...withdrawn, own: false }] }, { valid: [], withdrawn: [{ ...withdrawn, own: true }] }]);
+    prune(s.db, 90, NOW);
+    expect((await seen())[0]!.valid).toEqual([]);
+    setDecisionValid(s.db, d.id, true, "kalousu", NOW);
+    expect(await seen()).toEqual([{ valid: ["cents"], withdrawn: [] }, { valid: ["cents"], withdrawn: [] }]);
   });
 
   test("nobody gets the context of a session that belongs to someone else", async () => {

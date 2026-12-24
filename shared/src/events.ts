@@ -65,6 +65,8 @@ export const payloadSchemas = {
     alternatives: longText.optional(),
     files: z.array(repoPath).max(LIMITS.listItems).optional(),
   }),
+  "decision.withdrawn": z.strictObject({ decision_id: z.uuid(), title: shortText }),
+  "decision.restored": z.strictObject({ decision_id: z.uuid(), title: shortText }),
   "question.asked": z.strictObject({
     question_id: z.uuid(),
     question: longText,

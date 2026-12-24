@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { DashboardServerMessage, PresenceRow, StoredEvent } from "@amp/shared";
+import type { DashboardServerMessage, PresenceRow, StoredEvent, Withdrawn } from "@amp/shared";
 import {
   attention,
   contextCostText,
@@ -20,8 +20,10 @@ import {
   type Issue,
   type IssueGroup,
   type Route,
+  withdrawnIn,
 } from "./lib.ts";
 import { Agent } from "./agent.tsx";
+import { Decisions } from "./decisions.tsx";
 import { Issues } from "./issues.tsx";
 import { Actor, api, AssignIssue, clock, DecisionCard, Icon, isBad, IssueLink, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle } from "./ui.tsx";
 
@@ -52,6 +54,7 @@ const HUMAN_LABEL: Record<string, string> = {
 const VIEWS: { id: Route["view"]; hash: string; label: string; icon: string }[] = [
   { id: "overview", hash: "#", label: "Übersicht", icon: "M3 12h4l3-7 4 14 3-7h4" },
   { id: "issues", hash: "#issues", label: "Issues", icon: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 11.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6" },
+  { id: "decisions", hash: "#entscheidungen", label: "Entscheidungen", icon: "M5 12.5l4.5 4.5L19 7.5" },
   { id: "log", hash: "#protokoll", label: "Protokoll", icon: "M5 7h14M5 12h14M5 17h9" },
   { id: "setup", hash: "#verbinden", label: "Agent verbinden", icon: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" },
 ];
@@ -183,6 +186,7 @@ function App() {
   const hiddenGroups = useMemo(() => groupByIssue(fresh, issueMap).length - groups.length, [fresh, issueMap, groups]);
   const needs = useMemo(() => attention(presence, events), [presence, events]);
   const project = useMemo(() => projectLabel(events), [events]);
+  const withdrawn = useMemo(() => withdrawnIn(events), [events]);
   const names = useMemo(() => new Map(presence.map((p) => [p.person, p.name])), [presence]);
 
   if (loggedOut) return <Login />;
@@ -307,7 +311,7 @@ function App() {
                   <p className="empty">Nichts Neues{onlyMine && hiddenGroups > 0 ? ` in deinen Issues (${hiddenGroups} weitere Issues mit Neuigkeiten)` : ""}.</p>
                 )}
                 {groups.map((g) => (
-                  <GroupCard key={String(g.issue)} g={g} />
+                  <GroupCard key={String(g.issue)} g={g} withdrawn={withdrawn} />
                 ))}
                 {onlyMine && hiddenGroups > 0 && (
                   <button onClick={() => setOnlyMine(false)}>
@@ -381,6 +385,7 @@ function App() {
           </>
         )}
 
+        {view === "decisions" && <Decisions live={{ events, tick }} badge={liveBadge} />}
         {route.view === "issues" && <Issues selected={route.issue} names={names} live={{ events, tick }} badge={liveBadge} />}
         {route.view === "agent" && <Agent key={route.session} id={route.session} me={me.person} live={{ events, tick }} onAssigned={loadPresence} />}
 
@@ -464,7 +469,7 @@ function PresenceList({ presence, issues, me, onAssigned }: { presence: Presence
   );
 }
 
-function GroupCard({ g }: { g: IssueGroup }) {
+function GroupCard({ g, withdrawn }: { g: IssueGroup; withdrawn: Map<string, Withdrawn> }) {
   return (
     <article className={g.alerts.length ? "glass card group has-alert" : "glass card group"}>
       <div className="g-head">
@@ -480,7 +485,7 @@ function GroupCard({ g }: { g: IssueGroup }) {
         </div>
       ))}
       {g.decisions.map((e) => (
-        <DecisionCard key={e.seq} e={e} meta={<>Entscheidung · <Actor e={e} /> · {relTime(e.ts)}</>} />
+        <DecisionCard key={e.seq} e={e} withdrawn={withdrawn.get(e.id) ?? null} meta={<>Entscheidung · <Actor e={e} /> · {relTime(e.ts)}</>} />
       ))}
       {g.summaries.map((e) =>
         e.type === "summary.published" ? (

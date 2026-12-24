@@ -90,6 +90,7 @@ Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheid
 - **Startansicht „Neu seit deinem letzten Besuch“**, gruppiert nach Issue.
 - **Präsenz-Ansicht:** pro Person eine Zeile – Mensch und/oder Agent, aktuelles Issue, seit wann, Status (läuft / wartet / braucht Hilfe).
 - **Action required:** Fragen, Freigaben, Schwellen-Alarme – oben.
+- **Entscheidungen:** Liste der Entscheidungen der letzten 30 Tage, mit Knopf „Gilt nicht mehr“ (ADR 0005, Nachtrag).
 - **Agent-Detail:** Zusammenfassungen, Entscheidungen, Protokoll, Werkzeugaufrufe (eingeklappt).
 - **Issue-Ansicht:** wer arbeitet daran, Branch, PR, letzte Aktivität, liegengeblieben?
 - **Eingriffe** je nach Rechte-Stufe: Nachricht, Freigabe, Pause.
@@ -165,7 +166,7 @@ Jedes Ereignis hat denselben Umschlag. Das Schema liegt als gemeinsames TypeScri
 | --- | --- | --- |
 | Sitzung | `session.started`, `session.idle`, `session.ended` | Hooks `SessionStart`, `Stop`, `SessionEnd` |
 | Werkzeuge | `tool.started`, `tool.succeeded`, `tool.failed` | `PreToolUse`, `PostToolUse`, `PostToolUseFailure` |
-| Wissen | `decision.published`, `question.asked`, `question.answered` | MCP-Werkzeuge, Dashboard |
+| Wissen | `decision.published`, `decision.withdrawn`, `decision.restored`, `question.asked`, `question.answered` | MCP-Werkzeuge, Dashboard |
 | Zusammenfassung | `summary.published` | Stop-Hook + `publish_summary` |
 | Überschneidungen | `overlap.detected` (ersetzt `claim.*`, ADR 0004) | Relay |
 | Kontext | `context.injected` (nur Länge und Zahl der Einträge, ADR 0005) | Connector |
@@ -185,6 +186,7 @@ Nicht ins Schema: Datei-Inhalte, volle Werkzeug-Ausgaben, Prompt-Texte, alles, w
 | `issues` | `number`, `title`, `state`, `assignees`, `author` (nur Teammitglieder, ADR 0005), `updated_at` |
 | `events` | `seq`, `id`, `ts`, `type`, `identity`, `person`, `session_id`, `project`, `issue`, `critical`, `payload` (JSON) |
 | `branch_files` | `project`, `branch`, `path`, `issue`, `person`, `edits`, `pushed`, `last_at` (welche Datei auf welchem offenen Branch geändert wurde, ADR 0004) |
+| `decision_status` | `decision_id`, `valid`, `person`, `at` (wer eine Entscheidung im Dashboard zurückgezogen hat, ADR 0005) |
 | `approvals` | `request_id`, `session_id`, `tool`, `preview`, `status`, `decided_by`, `signature` |
 | `messages` | `id`, `to_identity`, `from_person`, `text`, `delivered_seq` |
 | `cursors` | `identity_id`, `last_seq` |

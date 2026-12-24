@@ -1,6 +1,6 @@
 // Pieces shared by the dashboard views.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { SessionInfo, StoredEvent } from "@amp/shared";
+import type { Decision, SessionInfo, StoredEvent } from "@amp/shared";
 import { duration, loadErrorText, parseIssueInput, type Issue } from "./lib.ts";
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -66,6 +66,36 @@ export function Summary({ e, meta }: { e: Extract<StoredEvent, { type: "summary.
           <p>{e.payload.next_step || "–"}</p>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** What was decided and why (K4). */
+export function DecisionCard({ e, meta }: { e: Decision; meta?: ReactNode }) {
+  const { title, decision, reason, alternatives, files } = e.payload;
+  return (
+    <div className="decision">
+      {meta && <div className="meta">{meta}</div>}
+      <h3>{title}</h3>
+      <p>{decision}</p>
+      <dl>
+        <div>
+          <dt>Warum</dt>
+          <dd>{reason}</dd>
+        </div>
+        {alternatives && (
+          <div>
+            <dt>Verworfen</dt>
+            <dd>{alternatives}</dd>
+          </div>
+        )}
+        {files && files.length > 0 && (
+          <div>
+            <dt>Dateien</dt>
+            <dd className="mono">{files.join(", ")}</dd>
+          </div>
+        )}
+      </dl>
     </div>
   );
 }

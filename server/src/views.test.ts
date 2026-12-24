@@ -41,6 +41,34 @@ const fail = (sid: string, minAgo: number, sig = "bash:x", over: object = {}) =>
 const start = (sid: string, minAgo: number, branch: string) => ev(sid, minAgo, "session.started", { source: "startup", branch });
 const summary = (sid: string, minAgo: number, issue: number | null = null) => ev(sid, minAgo, "summary.published", { done: "d", open: "o", next_step: "n" }, issue);
 
+const decision = (sid: string, minAgo: number, title: string, issue: number | null = null) => ev(sid, minAgo, "decision.published", { title, decision: "d", reason: "r" }, issue);
+
+describe("decisions (K4, #46)", () => {
+  test("issue and session show their own decisions, newest first, even when the timeline is full", () => {
+    const s = setup();
+    s.issue(42, "Login", 5 * DAY);
+    s.issue(57, "Search", 5 * DAY);
+    s.send(s.katrin, start("a", 600, "42-login"), decision("a", 590, "first", 42), decision("a", 580, "second", 42));
+    s.send(s.kevin, start("b", 500, "57-search"), decision("b", 490, "other", 57));
+    s.send(s.katrin, ...Array.from({ length: 210 }, (_, i) => summary("a", 400 - i, 42)));
+    const issue = issueDetail(s.db, 42, false, NOW)!;
+    expect(issue.truncated).toBe(true);
+    expect(issue.events.some((e) => e.type === "decision.published")).toBe(false);
+    expect(issue.decisions.map((e) => [e.payload.title, e.identity])).toEqual([["second", "katrin-main"], ["first", "katrin-main"]]);
+    expect(sessionDetail(s.db, "b", false, NOW)!.decisions.map((e) => e.payload.title)).toEqual(["other"]);
+  });
+
+  test("a corrected session takes its decisions to the right issue (E13)", () => {
+    const s = setup();
+    s.issue(42, "Login", 5 * DAY);
+    s.issue(57, "Search", 5 * DAY);
+    s.send(s.katrin, start("a", 60, "42-login"), decision("a", 50, "moved", 42));
+    assignIssueManually(s.db, "a", 57);
+    expect(issueDetail(s.db, 42, false, NOW)!.decisions).toEqual([]);
+    expect(issueDetail(s.db, 57, false, NOW)!.decisions).toHaveLength(1);
+  });
+});
+
 describe("open issues (#33)", () => {
   test("who works on it, open PR, last push and last activity; closed issues are left out", () => {
     const s = setup();

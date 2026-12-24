@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SessionDetail, StoredEvent } from "@amp/shared";
 import { alertTitle, describe, relTime } from "./lib.ts";
-import { AssignIssue, Files, isBad, LoadProblem, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle, useLive, when } from "./ui.tsx";
+import { AssignIssue, DecisionCard, Files, isBad, LoadProblem, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle, useLive, when } from "./ui.tsx";
 
 export function Agent({ id, me, live, onAssigned }: { id: string; me: string; live: { events: StoredEvent[]; tick: number }; onAssigned: () => void }) {
   const [tools, setTools] = useState(false);
@@ -74,6 +74,15 @@ export function Agent({ id, me, live, onAssigned }: { id: string; me: string; li
                 </p>
               )}
               <p className="sub">Der Fehlertext ist gekürzt, Secrets sind entfernt.{!own && ` Am besten ${s.name} direkt ansprechen.`}</p>
+            </section>
+          )}
+
+          {d.decisions.length > 0 && (
+            <section className="glass card" aria-label="Entscheidungen">
+              <h2>Entscheidungen dieser Sitzung</h2>
+              {d.decisions.map((e) => (
+                <DecisionCard key={e.seq} e={e} meta={when(e.ts)} />
+              ))}
             </section>
           )}
 

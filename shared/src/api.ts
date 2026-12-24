@@ -103,6 +103,8 @@ export type ClosedIssueRow = Pick<IssueRow, "project" | "number" | "title" | "as
   pull: PullInfo | null; // newest merged PR
 };
 
+export type Decision = Extract<StoredEvent, { type: "decision.published" }>;
+
 export type ToolStats = { calls: number; failures: number; files: { path: string; edits: number }[] };
 /** Newest first. truncated: older events are left out. */
 export type Timeline = { events: StoredEvent[]; truncated: boolean };
@@ -116,6 +118,7 @@ export type IssueDetail = ToolStats &
     last_activity: string | null;
     sessions: SessionInfo[]; // newest first
     pulls: PullInfo[]; // newest first
+    decisions: Decision[]; // newest first
   };
 
 /** GET /api/sessions/:id (?tools=1 includes single tool calls) */
@@ -124,6 +127,7 @@ export type SessionDetail = ToolStats &
     session: SessionInfo;
     issue_title: string | null;
     summaries: Extract<StoredEvent, { type: "summary.published" }>[]; // newest first
+    decisions: Decision[]; // newest first
     /** Set while the agent needs help: the threshold alert and the failures behind it, oldest first. */
     alert: { event: Extract<StoredEvent, { type: "alert.threshold" }>; failures: Extract<StoredEvent, { type: "tool.failed" }>[] } | null;
   };

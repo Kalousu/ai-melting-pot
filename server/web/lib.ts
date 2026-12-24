@@ -1,5 +1,5 @@
 // Pure view logic for the dashboard (tested with bun test). Principle A6: exceptions, not every step.
-import { STALE_AFTER_MS, type ClosedIssueRow, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type SessionDetail, type StoredEvent } from "@amp/shared";
+import { STALE_AFTER_MS, type ClosedIssueRow, type Decision, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type SessionDetail, type StoredEvent } from "@amp/shared";
 
 export type Issue = { number: number; title: string; state: string; assignees: string[] };
 
@@ -8,8 +8,9 @@ export type IssueGroup = {
   title: string | null;
   latestSeq: number;
   alerts: StoredEvent[];
+  decisions: Decision[];
   summaries: StoredEvent[];
-  highlights: StoredEvent[]; // PRs, pushes, issue changes, decisions, questions
+  highlights: StoredEvent[]; // PRs, pushes, issue changes, questions
   toolCalls: number;
   failures: number;
   files: string[];
@@ -23,7 +24,6 @@ const HIGHLIGHT = new Set([
   "git.branch_created",
   "issue.assigned",
   "issue.closed",
-  "decision.published",
   "question.asked",
 ]);
 
@@ -34,12 +34,13 @@ export function groupByIssue(events: StoredEvent[], issues: Map<number, Issue>):
     const key = String(e.issue ?? "none");
     let g = groups.get(key);
     if (!g) {
-      g = { issue: e.issue, title: e.issue ? (issues.get(e.issue)?.title ?? null) : null, latestSeq: 0, alerts: [], summaries: [], highlights: [], toolCalls: 0, failures: 0, files: [], people: [] };
+      g = { issue: e.issue, title: e.issue ? (issues.get(e.issue)?.title ?? null) : null, latestSeq: 0, alerts: [], decisions: [], summaries: [], highlights: [], toolCalls: 0, failures: 0, files: [], people: [] };
       groups.set(key, g);
     }
     g.latestSeq = Math.max(g.latestSeq, e.seq);
     if (e.person && !g.people.includes(e.person)) g.people.push(e.person);
     if (e.type === "alert.threshold") g.alerts.push(e);
+    else if (e.type === "decision.published") g.decisions.push(e);
     else if (e.type === "summary.published") g.summaries.push(e);
     else if (HIGHLIGHT.has(e.type)) g.highlights.push(e);
     else if (e.type === "tool.succeeded" || e.type === "tool.failed") {
@@ -50,7 +51,7 @@ export function groupByIssue(events: StoredEvent[], issues: Map<number, Issue>):
     }
   }
   return [...groups.values()]
-    .filter((g) => g.alerts.length || g.summaries.length || g.highlights.length || g.toolCalls)
+    .filter((g) => g.alerts.length || g.decisions.length || g.summaries.length || g.highlights.length || g.toolCalls)
     .sort((a, b) => (b.alerts.length ? 1 : 0) - (a.alerts.length ? 1 : 0) || b.latestSeq - a.latestSeq);
 }
 

@@ -68,7 +68,6 @@ export const payloadSchemas = {
   "decision.withdrawn": z.strictObject({ decision_id: z.uuid(), title: shortText }),
   "decision.restored": z.strictObject({ decision_id: z.uuid(), title: shortText }),
   "question.asked": z.strictObject({
-    question_id: z.uuid(),
     question: longText,
     to: shortText.optional(),
   }),

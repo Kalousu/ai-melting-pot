@@ -6,6 +6,7 @@ import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";
 import { issueEvents, pullEvents, pushEvent } from "./github/map.ts";
+import { answerQuestion } from "./rules/questions.ts";
 
 const cfg = loadConfig();
 if (!/dev|demo|tmp|test/.test(cfg.dbPath)) throw new Error("refusing to seed a database whose path does not contain dev/demo/tmp/test");
@@ -67,10 +68,15 @@ app.ingest(app.ctx, ids["demo-anna"]!, [
   ev("demo-s-anna", 59, "session.idle", { summary_requested: false, branch: "42-login-github" }, 42),
   ...tools("demo-s-anna", 8, 42, ["src/routes/logout.ts"]),
 ]);
+const answered = ev("demo-s-anna", 85, "question.asked", { question: "Sollen Sitzungen nach dem Schließen des Browsers weiter gelten?" }, 42);
+app.ingest(app.ctx, ids["demo-anna"]!, [answered]);
+const answer = answerQuestion(db, answered.id, "Ja, 30 Tage. Danach neu anmelden.", "demo-dana", new Date(now - 80 * 60_000));
+if (typeof answer !== "string") app.ingest(app.ctx, null, answer, "demo-dana");
 app.ingest(app.ctx, ids["demo-ben"]!, [
   ev("demo-s-ben", 40, "session.started", { source: "startup", branch: "51-cart-api" }),
   ...tools("demo-s-ben", 35, 51, ["api/cart.ts", "api/cart.test.ts", "src/auth/session.ts"]),
   ev("demo-s-ben", 30, "decision.published", { title: "Preise in Cent als ganze Zahl", decision: "Die Warenkorb-API liefert alle Preise als ganze Zahl in Cent.", reason: "Kommazahlen führen zu Rundungsfehlern bei Summen." }, 51),
+  ev("demo-s-ben", 20, "question.asked", { question: "Darf der Warenkorb leere Positionen mit Menge 0 enthalten, oder soll die API sie löschen?", to: "Anna" }, 51),
   ...[3, 2, 1].map((m) => ev("demo-s-ben", m, "tool.failed", { tool: "Bash", tool_use_id: crypto.randomUUID(), target: "bun test api/cart.test.ts", error: "Exit code 1\nexpect(received).toBe(expected)", error_signature: "bash:exit code <n> | expect(received).tobe(expected)", detected_by: "hook" }, 51)),
 ]);
 app.ingest(app.ctx, ids["demo-cem"]!, [

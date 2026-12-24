@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { Server, ServerWebSocket } from "bun";
-import { EventsPageQuerySchema, PostEventsRequestSchema, type ClientEvent, type StoredEvent } from "@amp/shared";
+import { EventsPageQuerySchema, LIMITS, PostEventsRequestSchema, type ClientEvent, type StoredEvent } from "@amp/shared";
 import { bearer, identityByToken, type Identity } from "./auth.ts";
-import { contextsFor } from "./context.ts";
+import { contextsFor, teamState } from "./context.ts";
 import { HttpError, RateLimiter, error, json, readJson, securityHeaders } from "./http.ts";
 import { applyIssueMapping } from "./rules/issue-mapping.ts";
 import { editedFiles, recordChange } from "./rules/overlaps.ts";
@@ -47,6 +47,11 @@ function ingest(ctx: AppContext, identity: Identity | null, drafts: Parameters<t
 }
 
 const REQUESTS_PER_MINUTE = 1200;
+const StateQuerySchema = z.strictObject({
+  project: z.string().min(1).max(LIMITS.path),
+  issue: z.coerce.number().int().positive().nullable().default(null),
+  branch: z.string().max(LIMITS.shortText).nullable().default(null),
+});
 const CursorBodySchema = z.strictObject({ seq: z.number().int().nonnegative() });
 
 export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: StoredEvent[]) => void }): App {
@@ -79,6 +84,13 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
       const q = EventsPageQuerySchema.safeParse(Object.fromEntries(url.searchParams));
       if (!q.success) return error(400, "invalid query");
       return json(readEvents(ctx.db, q.data.after, q.data.limit));
+    }
+
+    if (url.pathname === "/api/state" && req.method === "GET") {
+      const identity = requireIdentity(req);
+      const q = StateQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+      if (!q.success) return error(400, "invalid query");
+      return json(teamState(ctx.db, identity, q.data, ctx.now()));
     }
 
     if (url.pathname === "/api/cursor") {

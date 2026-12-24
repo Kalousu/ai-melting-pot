@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { loadConfig, saveConfig, saveToken, writeFileAtomic, type Config } from "./config.ts";
-import { DECISION_TOOL, SUMMARY_TOOL } from "./map.ts";
+import { ASK_TOOL, DECISION_TOOL, STATE_TOOL, SUMMARY_TOOL } from "./map.ts";
 import { claudeSettingsPath, paths } from "./paths.ts";
 import { VERSION, selfEntry } from "./version.ts";
 
@@ -28,7 +28,7 @@ type HookEntry = { matcher?: string; hooks: { type: string; command?: string; ti
 type Permissions = { allow?: string[]; [k: string]: unknown };
 type Settings = { hooks?: Record<string, HookEntry[]>; permissions?: Permissions; [k: string]: unknown };
 
-export const TOOL_PERMISSIONS = [SUMMARY_TOOL, DECISION_TOOL];
+export const TOOL_PERMISSIONS = [SUMMARY_TOOL, DECISION_TOOL, ASK_TOOL, STATE_TOOL];
 
 function readSettings(): Settings {
   const p = claudeSettingsPath();

@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import {
   CLOSED_WINDOW_MS,
   DECISION_LIFETIME_MS,
+  QUESTION_LIFETIME_MS,
   STALE_AFTER_MS,
   type ClosedIssueRow,
   type CurrentDecision,
@@ -9,7 +10,9 @@ import {
   type DecisionWithStatus,
   type IssueDetail,
   type IssueRow,
+  type Payload,
   type PullInfo,
+  type QuestionInfo,
   type SessionDetail,
   type SessionInfo,
   type StoredEvent,
@@ -25,6 +28,7 @@ const MAX_FILES = 50;
 const MAX_SESSIONS = 20;
 const MAX_DECISIONS = 20;
 const MAX_CURRENT_DECISIONS = 200;
+const MAX_QUESTIONS = 50;
 const LATE_ARRIVALS_COVERED = 50;
 
 type SessionRow = Omit<SessionInfo, "status"> & { status: string; needs_help: number };
@@ -179,6 +183,48 @@ export function currentDecisions(db: Database, now = new Date()): CurrentDecisio
   return rows.map((r) => ({ ...toDecision(r), by: r.by, effective_issue: r.effective_issue, issue_title: r.issue_title }));
 }
 
+type QuestionRow = Pick<QuestionInfo, "id" | "asked_at" | "by" | "identity" | "session_id" | "project" | "issue" | "issue_title"> & {
+  payload: string;
+  answer: string | null;
+  answered_by: string | null;
+  answered_at: string | null;
+  session_over: number;
+};
+const questionSelect = (from: string) => `
+  SELECT e.id, e.ts AS asked_at, p.name AS by, e.identity, e.session_id, e.project, ${EFFECTIVE_ISSUE} AS issue, json_extract(e.body, '$.payload') AS payload,
+    (SELECT title FROM issues i WHERE i.project = e.project AND i.number = ${EFFECTIVE_ISSUE}) AS issue_title,
+    a.answer, coalesce(w.name, a.person) AS answered_by, a.at AS answered_at, coalesce(s.status, 'ended') = 'ended' AS session_over
+  FROM ${from} e LEFT JOIN sessions s ON s.session_id = e.session_id JOIN persons p ON p.github_login = e.person AND p.enabled = 1
+    LEFT JOIN question_answers a ON a.question_id = e.id LEFT JOIN persons w ON w.github_login = a.person
+  WHERE e.type = 'question.asked'`;
+
+function toQuestions(db: Database, rows: QuestionRow[]): QuestionInfo[] {
+  const persons = db.query("SELECT github_login AS login, name FROM persons WHERE enabled = 1").all() as { login: string; name: string }[];
+  const addressee = (said: string | undefined): QuestionInfo["to"] => {
+    const wanted = said?.trim().replace(/^@/, "").toLowerCase();
+    if (!wanted) return null;
+    return persons.find((p) => [p.login.toLowerCase(), p.name.toLowerCase()].includes(wanted)) ?? { login: null, name: said!.trim() };
+  };
+  return rows.map(({ payload, answer, answered_by, answered_at, session_over, ...r }) => {
+    const { question, to } = JSON.parse(payload) as Payload<"question.asked">;
+    return {
+      ...r,
+      question,
+      to: addressee(to),
+      answer: answer !== null && answered_by && answered_at ? { text: answer, by: answered_by, at: answered_at } : null,
+      answer_reaches: !session_over ? "session" : r.issue ? "issue" : "nobody",
+    };
+  });
+}
+
+const questions = (db: Database, from: string, params: Params): QuestionInfo[] =>
+  toQuestions(db, db.query(`${from} ${questionSelect("scope")} ORDER BY e.ts DESC, e.seq DESC LIMIT ${MAX_QUESTIONS}`).all(params) as QuestionRow[]);
+
+export function openQuestions(db: Database, now = new Date()): QuestionInfo[] {
+  const since = new Date(now.getTime() - QUESTION_LIFETIME_MS).toISOString();
+  return toQuestions(db, db.query(`${questionSelect("events")} AND a.question_id IS NULL AND e.ts >= ? ORDER BY e.ts DESC, e.seq DESC LIMIT ${MAX_QUESTIONS}`).all(since) as QuestionRow[]);
+}
+
 // SQLite never reorders a CROSS JOIN; with a plain JOIN it walks all events here: https://www.sqlite.org/optoverview.html#crossjoin
 export const ISSUE_SCOPE = `
   WITH hits(seq) AS (
@@ -221,6 +267,7 @@ export function issueDetail(db: Database, number: number, withTools: boolean, no
     sessions,
     pulls,
     decisions: decisions(db, ISSUE_SCOPE, params),
+    questions: questions(db, ISSUE_SCOPE, params),
     overlaps: params.project ? overlapsOfIssue(db, params.project, number, now) : [],
     ...stats,
     ...history,
@@ -254,6 +301,7 @@ export function sessionDetail(db: Database, sessionId: string, withTools: boolea
     issue_title: title?.title ?? null,
     summaries: select("type = 'summary.published' ORDER BY seq DESC LIMIT 20").filter((e) => e.type === "summary.published"),
     decisions: decisions(db, SESSION_SCOPE, params),
+    questions: questions(db, SESSION_SCOPE, params),
     alert,
     ...toolStats(db, SESSION_SCOPE, params).stats,
     ...timeline(db, SESSION_SCOPE, params, withTools ? [] : ["tool.started", "tool.succeeded", "context.injected"]),

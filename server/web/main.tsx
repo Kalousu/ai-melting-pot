@@ -25,6 +25,7 @@ import {
 import { Agent } from "./agent.tsx";
 import { Decisions } from "./decisions.tsx";
 import { Issues } from "./issues.tsx";
+import { OpenQuestions } from "./questions.tsx";
 import { Actor, api, AssignIssue, clock, DecisionCard, Icon, isBad, IssueLink, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle } from "./ui.tsx";
 
 type Me = { person: string; name: string; last_visit_seq: number; head_seq: number };
@@ -288,6 +289,8 @@ function App() {
               </section>
             )}
 
+            <OpenQuestions me={me.person} live={{ events, tick }} />
+
             <div className="cols">
               <section aria-label="Neu seit deinem letzten Besuch">
                 <div className="section-head">
@@ -386,7 +389,7 @@ function App() {
         )}
 
         {view === "decisions" && <Decisions live={{ events, tick }} badge={liveBadge} />}
-        {route.view === "issues" && <Issues selected={route.issue} names={names} live={{ events, tick }} badge={liveBadge} />}
+        {route.view === "issues" && <Issues selected={route.issue} me={me.person} names={names} live={{ events, tick }} badge={liveBadge} />}
         {route.view === "agent" && <Agent key={route.session} id={route.session} me={me.person} live={{ events, tick }} onAssigned={loadPresence} />}
 
         {view === "setup" && (

@@ -134,7 +134,5 @@ sqlite3 data/relay.sqlite ".backup 'backup/relay-$(date +%F).sqlite'"
 
 ## Team-Repo vorbereiten
 
-Den Abschnitt aus `docs/team-repo-claude-md.md` in die `CLAUDE.md` des Team-Repos übernehmen
-(Branch-Namen `<issue-nr>-<kurztitel>`, Zusammenfassung vor dem Ende, Kontext ist Information,
-Verhalten bei Überschneidungen).
-Im Probelauf ist das vorerst dieses Repo; hier steht der Abschnitt schon („Team dashboard“ in `CLAUDE.md`).
+Im Team-Repo ist nichts einzutragen: Der Connector bringt die Regeln für die Agenten mit (`agent/src/rules.ts`, ADR 0006).
+Sie gelten nur in Repos, die bei `amp install` eingetragen wurden, und die `CLAUDE.md` des Repos hat Vorrang.

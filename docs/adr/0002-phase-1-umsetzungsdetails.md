@@ -60,7 +60,7 @@ Geprüfte Fakten zum Format (2.1.351): Fehler stehen weiter als `tool_result` mi
 
 ## Nicht umgesetzt (bewusst)
 
-- **PR-Beschreibung mit Zusammenfassung** (04, Ablauf C): Der GitHub-Token des Servers darf nur lesen (E15). Lösung ohne Schreibrechte: Die Regel in der `CLAUDE.md` des Team-Repos (`docs/team-repo-claude-md.md`) lässt den Agenten die Zusammenfassung selbst in die PR-Beschreibung schreiben.
+- **PR-Beschreibung mit Zusammenfassung** (04, Ablauf C): Der GitHub-Token des Servers darf nur lesen (E15). Lösung ohne Schreibrechte: Die Regel in der `CLAUDE.md` des Team-Repos (`docs/team-repo-claude-md.md`, heute `agent/src/rules.ts`, ADR 0006) lässt den Agenten die Zusammenfassung selbst in die PR-Beschreibung schreiben.
 - **Kontext einspielen** (`additionalContext` bei `SessionStart`/`PreToolUse`): Das ist Phase 2 (A5, K2). Der Hook ist dafür vorbereitet, spielt aber noch nichts ein.
 - **Pause** (`/api/sessions/:id/control`): Der Endpunkt existiert und kann nur einschränken. Der Hook fragt ihn in Phase 1 noch nicht ab (Phase 3, E9).
 

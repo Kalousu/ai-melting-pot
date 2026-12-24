@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ClientEventSchema } from "@amp/shared";
 import { addPerson, createIdentity } from "../../server/src/auth.ts";
 import { createApp } from "../../server/src/app.ts";
@@ -10,9 +12,10 @@ import { buildDev, buildRelease, releaseVersions } from "./build.ts";
 import { loadConfig, saveConfig, saveToken } from "./config.ts";
 import { runHook } from "./hook.ts";
 import { HOOK_EVENTS, TOOL_PERMISSIONS, hookCommand, hooksStatus, isOurs, launcherPath, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
-import { teamToolsOffered } from "./mcp.ts";
+import { createServer, teamToolsOffered } from "./mcp.ts";
 import { SUMMARY_REASON, mapHook, safePath, scrubPaths } from "./map.ts";
 import { backgroundFlush, backgroundFlushRunning, enqueue, flush, pending, spawnBackgroundFlush } from "./outbox.ts";
+import { TEAM_RULES } from "./rules.ts";
 import { emptyState, type SessionState } from "./state.ts";
 import { applySecretKeys } from "./secret.ts";
 import { scanSubagentTranscript, scanTranscript } from "./transcript.ts";
@@ -587,6 +590,26 @@ describe("install into user settings (E3)", () => {
     expect(teamToolsOffered(tmp("nogit"))).toBe(false);
     saveConfig({ relay_url: relayUrl, projects: [project], disconnected: true, require_summary: true });
     expect(teamToolsOffered(team)).toBe(false);
+  });
+
+  test("the connector brings the team rules, only in connected repos, and they fit into what Claude Code loads (ADR 0006, #64)", async () => {
+    // Claude Code cuts server instructions after 4,096 characters: https://code.claude.com/docs/en/mcp
+    const LOADED_BY_CLAUDE_CODE = 4096;
+    const instructionsIn = async (dir: string) => {
+      const [here, there] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: "test", version: "1" });
+      await Promise.all([createServer(dir).connect(there), client.connect(here)]);
+      return client.getInstructions();
+    };
+    const repo = (remote: string) => {
+      const dir = tmp("repo");
+      for (const a of [["init", "-q"], ["remote", "add", "origin", remote]]) Bun.spawnSync(["git", "-C", dir, ...a]);
+      return dir;
+    };
+    saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
+    expect(await instructionsIn(repo("git@github.com:team/repo.git"))).toBe(TEAM_RULES);
+    expect(TEAM_RULES.length).toBeLessThan(LOADED_BY_CLAUDE_CODE);
+    expect(await instructionsIn(repo("git@github.com:someone/else.git"))).toBeUndefined();
   });
 });
 

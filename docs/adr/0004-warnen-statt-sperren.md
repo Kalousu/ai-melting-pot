@@ -80,4 +80,4 @@ Zu Punkt 2: Der Hinweis kommt, wenn der Agent die Datei **liest**, nicht erst be
 | Hinweis und Regel in der `CLAUDE.md` | 3 | Agent hat den anderen Branch angesehen, nichts geändert und gefragt |
 | Hinweis, Regel und eine Zusammenfassung zum selben Issue, die nicht zum Code passte | 3 | Agent hat dem Dashboard misstraut und trotzdem geändert |
 
-Der Hinweis braucht also eine Regel in der `CLAUDE.md`. Sie kommt mit der nächsten Connector-Version (Freigabe durch die Projektleitung). Die Zahlen sind klein und zeigen nur eine Richtung.
+Der Hinweis braucht also eine Regel in der `CLAUDE.md`. Sie steht dort seit dem 24.12.2026 im Abschnitt „Team dashboard“, im getesteten Wortlaut (Freigabe Kevin), und wirkt, sobald die nächste Connector-Version die Hinweise liefert. Die Zahlen sind klein und zeigen nur eine Richtung.

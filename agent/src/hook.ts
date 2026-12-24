@@ -3,7 +3,8 @@ import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { loadConfig, loadToken } from "./config.ts";
 import { repoInfo } from "./git.ts";
-import { mapHook, type HookInput } from "./map.ts";
+import { pruneContexts, takeNote } from "./context.ts";
+import { connectorEvent, currentIssue, mapHook, namesFile, type HookInput, type MapContext } from "./map.ts";
 import { enqueue, flush, spawnBackgroundFlush } from "./outbox.ts";
 import { paths } from "./paths.ts";
 import { deleteState, loadState, pruneStates, saveState } from "./state.ts";
@@ -13,6 +14,8 @@ const MAX_STDIN = 2 * 1024 * 1024;
 const MAX_LOG_BYTES = 1024 * 1024;
 const REFRESH_REPO = new Set(["SessionStart", "UserPromptSubmit", "Stop"]);
 const SCAN_TRANSCRIPT = new Set(["PreToolUse", "Stop"]);
+const CARRIES_CONTEXT = new Set(["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"]);
+const ONCE_PER_SESSION = new Set(["SessionStart", "SessionEnd"]);
 
 export type HookRun = { stdout?: string };
 
@@ -56,16 +59,13 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
     failures = scanSubagentTranscript(input.agent_transcript_path);
   }
 
-  const res = mapHook(input, state, {
-    now: opts.now ?? new Date(),
-    newId: () => crypto.randomUUID(),
-    home: userHome(),
-    requireSummary: cfg.require_summary,
-  }, failures);
+  const ctx: MapContext = { now: opts.now ?? new Date(), newId: () => crypto.randomUUID(), home: userHome(), requireSummary: cfg.require_summary };
+  const res = mapHook(input, state, ctx, failures);
 
   if (ev === "SessionEnd") {
     deleteState(sid);
     pruneStates();
+    pruneContexts();
   } else saveState(sid, res.state);
 
   enqueue(res.events);
@@ -73,7 +73,18 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
   if (fr.error) log(`flush: ${fr.error}, ${fr.remaining} pending`);
   if (fr.remaining > 0) spawnBackgroundFlush();
 
-  return res.output ? { stdout: JSON.stringify(res.output) } : {};
+  if (res.output) return { stdout: JSON.stringify(res.output) };
+  const onlySubagentWouldSeeIt = typeof input.agent_id === "string";
+  if (!CARRIES_CONTEXT.has(ev) || onlySubagentWouldSeeIt) return {};
+  const note = takeNote(sid, {
+    hook: ev,
+    source: typeof input.source === "string" ? input.source : undefined,
+    issue: currentIssue(res.state),
+    touches: (file) => namesFile(String(input.tool_name), input.tool_input, res.state.repo_root, file),
+  });
+  if (!note) return {};
+  enqueue([connectorEvent("context.injected", { chars: note.text.length, entries: note.entries }, res.state, sid, ctx)]);
+  return { stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: ev, additionalContext: note.text } }) };
 }
 
 // On Windows HOME can differ from the profile folder that homedir() returns: https://nodejs.org/api/os.html#oshomedir
@@ -90,7 +101,7 @@ function endOfEarlierHistory(transcript: string): number {
 function flushBudgetMs(ev: string): number {
   const override = Number(process.env.AMP_FLUSH_BUDGET_MS || NaN);
   if (override >= 0) return override;
-  return ev === "SessionEnd" ? 800 : 300;
+  return ONCE_PER_SESSION.has(ev) ? 800 : 300;
 }
 
 export function log(msg: string): void {

@@ -13,6 +13,7 @@ export const paths = {
   token: () => join(ampHome(), "token"),
   outbox: () => join(ampHome(), "outbox"),
   state: () => join(ampHome(), "state"),
+  context: () => join(ampHome(), "context"),
   log: () => join(ampHome(), "connector.log"),
   versions: () =>
     process.env.AMP_HOME

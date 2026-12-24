@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SessionContextSchema } from "./context.ts";
 import { ClientEventSchema, type StoredEvent } from "./events.ts";
 
 export type IsoTime = string;
@@ -11,9 +12,10 @@ export const PostEventsRequestSchema = z.strictObject({
 });
 export type PostEventsRequest = z.infer<typeof PostEventsRequestSchema>;
 
-export const PostEventsResponseSchema = z.strictObject({
-  stored: z.array(z.strictObject({ id: z.uuid(), seq: z.number().int().positive(), duplicate: z.boolean() })),
-  rejected: z.array(z.strictObject({ id: z.uuid(), reason: z.string() })),
+export const PostEventsResponseSchema = z.object({
+  stored: z.array(z.object({ id: z.uuid(), seq: z.number().int().positive(), duplicate: z.boolean() })),
+  rejected: z.array(z.object({ id: z.uuid(), reason: z.string() })),
+  contexts: z.array(SessionContextSchema).optional().catch(undefined),
 });
 export type PostEventsResponse = z.infer<typeof PostEventsResponseSchema>;
 

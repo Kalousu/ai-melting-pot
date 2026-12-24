@@ -39,7 +39,7 @@ function latestTimestamp(...ts: (string | null | undefined)[]): string | null {
   return ms.length ? new Date(Math.max(...ms)).toISOString() : null;
 }
 
-const EFFECTIVE_ISSUE = "CASE WHEN s.issue_source = 'manual' THEN s.issue ELSE coalesce(e.issue, s.issue) END";
+export const EFFECTIVE_ISSUE = "CASE WHEN s.issue_source = 'manual' THEN s.issue ELSE coalesce(e.issue, s.issue) END";
 
 const issueKey = (project: string, number: number) => `${project}#${number}`;
 
@@ -163,7 +163,7 @@ export const ISSUE_SCOPE = `
     SELECT e.* FROM hits CROSS JOIN events e ON e.seq = hits.seq LEFT JOIN sessions s ON s.session_id = e.session_id
     WHERE ($project IS NULL OR e.project = $project) AND (e.type IN ('pr.opened', 'pr.merged') OR ${EFFECTIVE_ISSUE} = $n)
   )`;
-const ISSUE_HIDDEN = ["tool.started", "tool.succeeded", "tool.failed", "session.idle", "session.ended"];
+const ISSUE_HIDDEN = ["tool.started", "tool.succeeded", "tool.failed", "session.idle", "session.ended", "context.injected"];
 
 export function issueDetail(db: Database, number: number, withTools: boolean, now = new Date()): IssueDetail | null {
   const row = db.query("SELECT project, title, state, assignees, updated_at FROM issues WHERE number = ? ORDER BY updated_at DESC LIMIT 1").get(number) as {
@@ -229,6 +229,6 @@ export function sessionDetail(db: Database, sessionId: string, withTools: boolea
     decisions: decisions(db, SESSION_SCOPE, params),
     alert,
     ...toolStats(db, SESSION_SCOPE, params).stats,
-    ...timeline(db, SESSION_SCOPE, params, withTools ? [] : ["tool.started", "tool.succeeded"]),
+    ...timeline(db, SESSION_SCOPE, params, withTools ? [] : ["tool.started", "tool.succeeded", "context.injected"]),
   };
 }

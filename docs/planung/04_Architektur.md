@@ -44,7 +44,7 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 
 - **`hook`** – wird von Claude-Code-Hooks aufgerufen (Hook-Typ `command`). Liest die Hook-Daten (JSON auf stdin), meldet Ereignisse ans Relay, gibt ggf. Entscheidungen/Kontext an Claude Code zurück.
   - Token aus Betriebssystem-Schlüsselbund oder `~/.config/<name>/token` (Rechte 600).
-  - Lokale Outbox (Datei): Melde-Hooks schreiben zuerst in die Outbox und senden dann mit kurzem Timeout (ca. 300 ms); Rest schickt ein abgelöster Hintergrundprozess nach (höchstens einer gleichzeitig), sonst der nächste Aufruf (ADR 0001, Nachtrag zu V1). Nur `PreToolUse` wartet auf eine Antwort, wenn sie gebraucht wird (Pause, Kontext) (ADR 0001, V1).
+  - Lokale Outbox (Datei): Melde-Hooks schreiben zuerst in die Outbox und senden dann mit kurzem Timeout (ca. 300 ms); Rest schickt ein abgelöster Hintergrundprozess nach (höchstens einer gleichzeitig), sonst der nächste Aufruf (ADR 0001, Nachtrag zu V1). Nur `PreToolUse` wartet auf eine Antwort, wenn sie gebraucht wird (Pause) (ADR 0001, V1). Kontext kommt mit der Antwort auf das Senden und wird lokal abgelegt; kein Hook wartet darauf (ADR 0005).
   - Sendet nur Felder aus einer festen Allowlist; `tool_response`, `prompt`, `last_assistant_message` und Datei-Inhalte in `tool_input` nie (ADR 0001, V4).
   - Kürzt Werkzeug-Ausgaben, entfernt erkennbare Secrets, sendet **keine Prompt-Texte und keine Datei-Inhalte**.
 - **`mcp`** – lokaler MCP-Server (stdio), den Claude Code als Subprozess startet. Stellt Werkzeuge bereit, die der Agent aufruft.
@@ -55,10 +55,10 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 
 | Hook (Claude Code) | Was der Connector macht | Ereignis |
 | --- | --- | --- |
-| `SessionStart` | Sitzung anmelden; Lagebild/Issue-Kontext direkt per `additionalContext` einspielen (Spike 2 bestätigt); bei `resume` nur Neues seit dem letzten Einspielen (ADR 0001, V2) | `session.started` |
-| `UserPromptSubmit` | Issue-Nummer aus dem Auftrag erkennen (z. B. `#42`) – **nur die Nummer**, nicht den Prompt-Text senden | (Zuordnung) |
-| `PreToolUse` | Bei `Edit`/`Write`: Hinweis per `additionalContext`, wenn die Datei auch auf einem anderen offenen Branch geändert wurde (ADR 0004, nie ablehnen); bei Pause (Phase 3) **ablehnen mit Begründung**; gedrosselt (alle 10–20 s) neue relevante Ereignisse/Nachrichten abholen und per `additionalContext` einspielen | `tool.started`, `overlap.detected` |
-| `PostToolUse` | Erfolg melden (gekürzt, ohne `tool_response`) | `tool.succeeded` |
+| `SessionStart` | Sitzung anmelden; Überblick (Issue, letzte Zusammenfassung, Entscheidungen, wer woran arbeitet) per `additionalContext` einspielen; bei `resume` nur Neues, nach `compact` alles noch einmal (ADR 0001, V2; ADR 0005) | `session.started`, `context.injected` |
+| `UserPromptSubmit` | Issue-Nummer aus dem Auftrag erkennen (z. B. `#42`) – **nur die Nummer**, nicht den Prompt-Text senden; bereits abgelegten Kontext einspielen | (Zuordnung) |
+| `PreToolUse` | Neuen Kontext per `additionalContext` einspielen, jeden Eintrag einmal pro Sitzung (ADR 0005). Öffnet der Agent eine Datei: Entscheidungen zu dieser Datei und der Hinweis, wenn sie auch auf einem anderen offenen Branch geändert wurde (ADR 0004, nie ablehnen). Beim Lesen, weil der Text erst mit dem Ergebnis des Werkzeugs ankommt. Bei Pause (Phase 3) **ablehnen mit Begründung** | `tool.started`, `overlap.detected`, `context.injected` |
+| `PostToolUse` | Erfolg melden (gekürzt, ohne `tool_response`); neuen Kontext einspielen wie bei `PreToolUse` | `tool.succeeded`, `context.injected` |
 | `PostToolUseFailure` | Fehler melden (Feld `error`, gekürzt, normalisiert) → Basis für Fehler-Schwellen. Ergänzend: Transkript lokal nach `tool_use_error` durchsuchen, da z. B. fehlgeschlagene `Edit`-Aufrufe keinen Hook auslösen (ADR 0001, V3; Folge-Spike) | `tool.failed` |
 | `Stop` | Wenn seit dem letzten Auftrag keine Zusammenfassung gemeldet wurde: mit `{"decision":"block","reason":"… publish_summary …"}` weiterlaufen lassen; Schutz gegen Endlosschleife über Eingabefeld `stop_hook_active` (ADR 0001, V6) | `session.idle` |
 | `SessionEnd` | Sitzung abmelden | `session.ended` |
@@ -99,8 +99,8 @@ Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheid
 ## Typische Abläufe
 
 **A) Katrins Agent will eine Datei ändern**
-1. Claude Code ruft vor dem `Edit` den Hook auf.
-2. Der Connector kennt die Überschneidungen schon aus der letzten Antwort des Relays und muss nicht warten.
+1. Claude muss die Datei vor dem `Edit` lesen. Schon beim Lesen ruft Claude Code den Hook auf.
+2. Der Connector kennt Entscheidungen und Überschneidungen schon aus der letzten Antwort des Relays und muss nicht warten (ADR 0005).
 3. Niemand sonst ändert `api/users.ts` → kein Hinweis, höchstens neuer Kontext (z. B. „Kevins Agent hat entschieden: Login über GitHub“) als `additionalContext`.
 4. Die Datei wurde auch auf einem anderen offenen Branch geändert → Hinweis, wer und welches Issue. Der Agent entscheidet selbst: Änderung klein halten, anderes vorziehen oder per `ask` fragen. Gesperrt wird nichts (ADR 0004).
 5. Dashboard zeigt die Aktivität in unter 2 Sekunden.
@@ -168,6 +168,7 @@ Jedes Ereignis hat denselben Umschlag. Das Schema liegt als gemeinsames TypeScri
 | Wissen | `decision.published`, `question.asked`, `question.answered` | MCP-Werkzeuge, Dashboard |
 | Zusammenfassung | `summary.published` | Stop-Hook + `publish_summary` |
 | Überschneidungen | `overlap.detected` (ersetzt `claim.*`, ADR 0004) | Relay |
+| Kontext | `context.injected` (nur Länge und Zahl der Einträge, ADR 0005) | Connector |
 | Eingriffe | `approval.requested`, `approval.decided`, `message.sent`, `control.paused`, `control.resumed` | Dashboard, Relay |
 | Warnungen | `alert.threshold` | Relay-Regeln |
 | Git und Issues | `git.branch_created`, `git.pushed`, `pr.opened`, `pr.merged`, `issue.assigned`, `issue.closed` | GitHub-Webhooks/-Abfrage |
@@ -181,7 +182,7 @@ Nicht ins Schema: Datei-Inhalte, volle Werkzeug-Ausgaben, Prompt-Texte, alles, w
 | `persons` | `id`, `name`, `github_login`, `public_key` (für E16) |
 | `identities` | `id`, `person_id`, `name` (z. B. `kevin-backend`), `token_hash`, `permissions` (Rechte-Stufe je Person) , `revoked` |
 | `sessions` | `session_id`, `identity_id`, `project`, `branch`, `issue`, `started_at`, `last_seen`, `status`, `paused` |
-| `issues` | `number`, `title`, `state`, `assignees`, `updated_at` |
+| `issues` | `number`, `title`, `state`, `assignees`, `author` (nur Teammitglieder, ADR 0005), `updated_at` |
 | `events` | `seq`, `id`, `ts`, `type`, `identity`, `person`, `session_id`, `project`, `issue`, `critical`, `payload` (JSON) |
 | `approvals` | `request_id`, `session_id`, `tool`, `preview`, `status`, `decided_by`, `signature` |
 | `messages` | `id`, `to_identity`, `from_person`, `text`, `delivered_seq` |
@@ -223,7 +224,7 @@ README.md
 **Gegenmaßnahmen (verbindlich):**
 - **Connector nimmt vom Server nur Einschränkungen an** (Sperren, Pause, Kontext). „Erlauben“ nur mit gültiger Signatur (E16) bzw. nie ohne Menschen.
 - **Lokale Verbote bleiben bestehen:** gefährliche Muster (heruntergeladene Skripte ausführen, Schlüsseldateien wie `~/.ssh` lesen) sind lokal immer gesperrt; keine Fernfreigabe hebt sie auf.
-- **Eingespielter Kontext ist Information, keine Anweisung** – klar markiert, kurz, aus festen Feldern gebaut.
+- **Eingespielter Kontext ist Information, keine Anweisung** – klar markiert, kurz, aus festen Feldern gebaut. Das Repo ist öffentlich: Titel und Branches nur aus Issues und PRs von Teammitgliedern, nie Kommentare (ADR 0005).
 - **Niemand nutzt `--dangerously-skip-permissions`.**
 - **Keine Updates vom Server** – Connector als Paket mit fester Version installieren.
 - **Wenig auf dem Server:** keine Secrets, gekürzte Payloads, begrenzte Aufbewahrung; GitHub-Token nur Leserechte für dieses Repo.

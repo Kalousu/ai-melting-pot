@@ -98,6 +98,34 @@ export function toolTarget(tool: string, input: unknown, root: string | null, ho
   return undefined;
 }
 
+export function namesFile(tool: string, input: unknown, root: string | null, file: string): boolean {
+  const i = (input ?? {}) as Record<string, unknown>;
+  const wanted = file.replace(/\/+$/, "");
+  if (!wanted) return false;
+  if (FILE_TOOLS.has(tool)) {
+    const opened = toolTarget(tool, input, root, "");
+    return opened === wanted || !!opened?.startsWith(`${wanted}/`);
+  }
+  const command = str(i.command)?.replaceAll("\\", "/");
+  return !!command && new RegExp(`(?<![\\w.-])${escapeRegExp(wanted)}(?![\\w.-])`).test(command);
+}
+
+export const currentIssue = (s: SessionState): number | null => s.issue ?? (s.branch ? issueFromBranch(s.branch) : null);
+
+export function connectorEvent<T extends ConnectorEventType>(type: T, payload: Payload<T>, state: SessionState, sessionId: string | null, ctx: Pick<MapContext, "now" | "newId">): ClientEvent {
+  return {
+    schema_version: SCHEMA_VERSION,
+    id: ctx.newId(),
+    ts: ctx.now.toISOString(),
+    session_id: sessionId,
+    project: state.project!,
+    issue: currentIssue(state),
+    provider: "claude-code",
+    type,
+    payload,
+  } as ClientEvent;
+}
+
 export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, transcriptFailures: TranscriptFailure[] = []): MapResult {
   const state: SessionState = { ...prev, failed_ids: [...prev.failed_ids], tool_names: { ...prev.tool_names } };
   const events: ClientEvent[] = [];
@@ -105,19 +133,7 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
   const ev = str(input.hook_event_name) ?? "";
   if (!state.project) return { events, state };
 
-  const issue = () => state.issue ?? (state.branch ? issueFromBranch(state.branch) : null);
-  const push = <T extends ConnectorEventType>(type: T, payload: Payload<T>) =>
-    events.push({
-      schema_version: SCHEMA_VERSION,
-      id: ctx.newId(),
-      ts: ctx.now.toISOString(),
-      session_id: sid,
-      project: state.project!,
-      issue: issue(),
-      provider: "claude-code",
-      type,
-      payload,
-    } as ClientEvent);
+  const push = <T extends ConnectorEventType>(type: T, payload: Payload<T>) => events.push(connectorEvent(type, payload, state, sid, ctx));
 
   const tool = str(input.tool_name) ?? "unknown";
   const toolUseId = sanitizeText(str(input.tool_use_id) ?? "unknown", LIMITS.shortText);

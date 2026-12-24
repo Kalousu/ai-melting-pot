@@ -186,7 +186,7 @@ export function uninstall(purge = false): string[] {
     notes.push("command amp removed");
   }
   if (purge) {
-    for (const p of [paths.config(), paths.token(), paths.outbox(), paths.state(), paths.log(), paths.versions()]) rmSync(p, { recursive: true, force: true });
+    for (const p of [paths.config(), paths.token(), paths.outbox(), paths.state(), paths.context(), paths.log(), paths.versions()]) rmSync(p, { recursive: true, force: true });
     notes.push("local config, token, outbox, state and installed versions deleted");
   }
   return notes;

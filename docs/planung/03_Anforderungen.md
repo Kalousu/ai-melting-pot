@@ -32,7 +32,7 @@ Legende Phase: siehe `05_Phasenplan.md`.
 | A2 | Zusammenfassung pro Agenten-Lauf | Neu | 1 | Der Agent schreibt sie selbst, bevor er aufhört; Stop-Hook erzwingt es (E14) |
 | A3 | Menschen ohne Agenten sichtbar | Neu | 1 | Über Git- und GitHub-Aktivität (E15) |
 | A4 | Einrichtung in unter einer Minute, freiwillig, transparent | Neu | 1 | Ohne Akzeptanz aller 8 nutzt das System niemand |
-| A5 | Issue-Kontext für Agenten | Neu | 2 | Beim Sitzungsstart: Issue-Text, relevante Entscheidungen anderer, wer an verwandten Issues arbeitet. Obergrenze ca. 1.000 Tokens; Details per `get_state` auf Abruf |
+| A5 | Issue-Kontext für Agenten | Neu | 2 | Beim Sitzungsstart: Nummer und Titel des Issues, letzte Zusammenfassung dazu, Entscheidungen anderer, wer woran arbeitet; danach nur Neues. Den Issue-Text holt der Agent selbst von GitHub (ADR 0005). Text nur von Teammitgliedern. Obergrenze ca. 1.000 Tokens pro Notiz; Details per `get_state` auf Abruf |
 | A6 | Wenig Rauschen | Neu | 1 | Leitprinzip für Dashboard, Benachrichtigungen und GitHub (siehe unten) |
 
 In Version 1 (Phasen 1–3) enthalten: 1, 2, 3, 4, 5, 6, 7 (als Pause), 9 (Kontext), 12, K1–K4, A1–A6.

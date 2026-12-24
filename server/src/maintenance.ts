@@ -24,6 +24,16 @@ export function issueMappingRate(db: Database, days = 7, now = new Date()): { ma
   return { mapped, total: r.total, rate: r.total ? mapped / r.total : null };
 }
 
+export function contextCost(db: Database, days = 7, now = new Date()): { sessions: number; notes: number; chars: number } {
+  const since = new Date(now.getTime() - days * 86400_000).toISOString();
+  return db
+    .query(
+      `SELECT count(DISTINCT session_id) AS sessions, count(*) AS notes, coalesce(sum(json_extract(body, '$.payload.chars')), 0) AS chars
+       FROM events WHERE type = 'context.injected' AND ts >= ?`,
+    )
+    .get(since) as { sessions: number; notes: number; chars: number };
+}
+
 export function startMaintenance(db: Database, retentionDays: number): () => void {
   const run = () => {
     try {

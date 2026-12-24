@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { DashboardServerMessage, PresenceRow, StoredEvent } from "@amp/shared";
 import {
   attention,
+  contextCostText,
   describe,
   feedStart,
   groupByIssue,
@@ -513,7 +514,7 @@ function GroupCard({ g }: { g: IssueGroup }) {
 }
 
 function Stats() {
-  const [s, setS] = useState<{ issue_mapping_7d: { mapped: number; total: number; rate: number | null } } | null>(null);
+  const [s, setS] = useState<{ issue_mapping_7d: { mapped: number; total: number; rate: number | null }; context_7d: { sessions: number; notes: number; chars: number } } | null>(null);
   useEffect(() => {
     api<typeof s>("/api/stats").then(setS).catch(() => {});
   }, []);
@@ -532,6 +533,7 @@ function Stats() {
         <progress max={100} value={pct} aria-label={`${pct} % zugeordnet`} />
       </div>
       <p className="note">Strich = Ziel 80 % (Abnahme Phase 1). Nur Team-Wert, keine Einzelwerte.</p>
+      {s.context_7d.sessions > 0 && <p className="note">{contextCostText(s.context_7d)}</p>}
     </section>
   );
 }
@@ -560,7 +562,7 @@ function Setup({ login }: { login: string }) {
         <h2>Was geteilt wird</h2>
         <p>
           Geteilt werden nur Sitzungen im Team-Repo: Start/Ende, welches Werkzeug lief, Dateipfad relativ zum Repo, gekürzte Fehlermeldungen (ohne Secrets),
-          Issue-Nummer aus deinem Auftrag, Branch-Name und die Zusammenfassung deines Agenten. <b>Nie</b> geteilt: Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben,
+          Issue-Nummer aus deinem Auftrag, Branch-Name sowie Zusammenfassungen und Entscheidungen deines Agenten. Diese und dein aktuelles Issue bekommen auch die Agenten der anderen. <b>Nie</b> geteilt: Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben,
           Antworten von Claude. Notbremse: <code>amp disconnect</code>.
         </p>
       </section>

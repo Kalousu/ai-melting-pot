@@ -15,7 +15,7 @@ import {
 } from "../auth.ts";
 import type { Config } from "../config.ts";
 import { HttpError, error, json, readJson } from "../http.ts";
-import { issueMappingRate } from "../maintenance.ts";
+import { contextCost, issueMappingRate } from "../maintenance.ts";
 import { presence } from "../presence.ts";
 import { closedIssues, issueDetail, openIssues, sessionDetail } from "../views.ts";
 import { assignIssueManually } from "../rules/issue-mapping.ts";
@@ -127,7 +127,7 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
     }
     if (p === "/api/stats" && req.method === "GET") {
       me(req);
-      return json({ issue_mapping_7d: issueMappingRate(db, 7, app.ctx.now()) });
+      return json({ issue_mapping_7d: issueMappingRate(db, 7, app.ctx.now()), context_7d: contextCost(db, 7, app.ctx.now()) });
     }
     if (p === "/api/issues" && req.method === "GET") {
       me(req);

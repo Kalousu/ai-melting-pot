@@ -17,6 +17,7 @@ import {
   issueState,
   loadErrorText,
   loginNotice,
+  contextCostText,
   logEntries,
   matchesFilter,
   mergeEvents,
@@ -301,6 +302,11 @@ describe("view logic (A6)", () => {
   test("log hides single tool calls unless details are on", () => {
     expect(logEntries(evs, false).map((e) => e.type)).toEqual(["alert.threshold", "summary.published", "tool.failed"]);
     expect(logEntries(evs, true)).toHaveLength(6);
+  });
+
+  test("cost of the team state is shown per session, in tokens (A5)", () => {
+    expect(contextCostText({ sessions: 2, notes: 5, chars: 4000 })).toBe("Teamstand für Agenten: etwa 500 Tokens pro Sitzung (5 Hinweise in 2 Sitzungen).");
+    expect(contextCostText({ sessions: 1, notes: 1, chars: 402 })).toContain("etwa 101 Tokens pro Sitzung (1 Hinweis in 1 Sitzung)");
   });
 
   test("long absence: load at most the newest window, say when events are left out (#11)", () => {

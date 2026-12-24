@@ -106,6 +106,8 @@ export function describe(e: StoredEvent): string {
       return `Zusammenfassung: ${e.payload.done}`;
     case "decision.published":
       return `Entscheidung: ${e.payload.title}`;
+    case "context.injected":
+      return `Teamstand erhalten (${e.payload.entries} ${e.payload.entries === 1 ? "Eintrag" : "Einträge"})`;
     case "question.asked":
       return `Frage: ${e.payload.question}`;
     case "question.answered":
@@ -180,8 +182,10 @@ export function loginNotice(search: string): string | null {
   return null;
 }
 
+const ONLY_IN_DETAILS = new Set<StoredEvent["type"]>(["tool.started", "tool.succeeded", "context.injected"]);
+
 export function logEntries(events: StoredEvent[], details: boolean, max = 150): StoredEvent[] {
-  const filtered = details ? events : events.filter((e) => e.type !== "tool.started" && e.type !== "tool.succeeded");
+  const filtered = details ? events : events.filter((e) => !ONLY_IN_DETAILS.has(e.type));
   return filtered.slice(-max).reverse();
 }
 
@@ -276,4 +280,11 @@ export function alertTitle(a: NonNullable<SessionDetail["alert"]>): string {
   const [first, last] = [a.failures[0], a.failures.at(-1)];
   const min = first && last ? Math.round((Date.parse(last.ts) - Date.parse(first.ts)) / 60_000) : 0;
   return min >= 1 ? `${what} in ${min} min` : what;
+}
+
+const CHARS_PER_TOKEN = 4;
+
+export function contextCostText(c: { sessions: number; notes: number; chars: number }): string {
+  const tokens = Math.round(c.chars / c.sessions / CHARS_PER_TOKEN);
+  return `Teamstand für Agenten: etwa ${tokens} Tokens pro Sitzung (${c.notes} ${c.notes === 1 ? "Hinweis" : "Hinweise"} in ${c.sessions} ${c.sessions === 1 ? "Sitzung" : "Sitzungen"}).`;
 }

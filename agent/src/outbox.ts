@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, wri
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { MAX_BATCH, PostEventsResponseSchema, type ClientEvent } from "@amp/shared";
+import { storeContexts } from "./context.ts";
 import { paths } from "./paths.ts";
 import { selfEntry } from "./version.ts";
 
@@ -59,7 +60,7 @@ export async function flush(relayUrl: string, token: string, budgetMs = 300): Pr
 
     let res: Response;
     try {
-      res = await fetch(new URL("/api/events", relayUrl), {
+      res = await fetch(new URL("/api/events?context=1", relayUrl), {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({ events }),
@@ -83,6 +84,7 @@ export async function flush(relayUrl: string, token: string, budgetMs = 300): Pr
 
     const body = PostEventsResponseSchema.safeParse(await res.json().catch(() => null));
     if (!body.success) return { sent, rejected, remaining: pending().length, error: "bad response" };
+    storeContexts(body.data.contexts ?? []);
     for (const s of body.data.stored) {
       const f = byId.get(s.id);
       if (f) rmSync(join(dir, f), { force: true });

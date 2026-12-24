@@ -34,19 +34,19 @@ for (const [login, name] of people) {
 
 const ctx = { db, project, now: new Date() };
 const ingestGh = (m: { event: DraftEvent; person: string | null }[]) => m.forEach((x) => app.ingest(app.ctx, null, [x.event], x.person));
-ingestGh(issueEvents(ctx, { number: 42, title: "Login mit GitHub", state: "open", assignees: [{ login: "demo-anna" }], updated_at: at(180) }));
-ingestGh(issueEvents(ctx, { number: 51, title: "Warenkorb-API", state: "open", assignees: [{ login: "demo-ben" }], updated_at: at(170) }));
-ingestGh(issueEvents(ctx, { number: 57, title: "Suche beschleunigen", state: "open", assignees: [{ login: "demo-cem" }], updated_at: at(160) }));
+ingestGh(issueEvents(ctx, { number: 42, user: { login: "demo-anna" }, title: "Login mit GitHub", state: "open", assignees: [{ login: "demo-anna" }], updated_at: at(180) }));
+ingestGh(issueEvents(ctx, { number: 51, user: { login: "demo-anna" }, title: "Warenkorb-API", state: "open", assignees: [{ login: "demo-ben" }], updated_at: at(170) }));
+ingestGh(issueEvents(ctx, { number: 57, user: { login: "demo-anna" }, title: "Suche beschleunigen", state: "open", assignees: [{ login: "demo-cem" }], updated_at: at(160) }));
 const DAY = 24 * 60;
-ingestGh(issueEvents(ctx, { number: 49, title: "Passwort zurücksetzen", state: "open", assignees: [], updated_at: at(9 * DAY) }));
-ingestGh(issueEvents(ctx, { number: 58, title: "Rabattcodes", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(4 * DAY) }));
-ingestGh(issueEvents(ctx, { number: 64, title: "Fehlerseite 404", state: "open", assignees: [], updated_at: at(DAY) }));
-ingestGh(issueEvents(ctx, { number: 66, title: "Produktbilder lazy laden", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(300) }));
-ingestGh(issueEvents(ctx, { number: 38, title: "Newsletter-Anmeldung", state: "closed", assignees: [{ login: "demo-cem" }], closed_at: at(2 * DAY), updated_at: at(2 * DAY) }));
+ingestGh(issueEvents(ctx, { number: 49, user: { login: "demo-anna" }, title: "Passwort zurücksetzen", state: "open", assignees: [], updated_at: at(9 * DAY) }));
+ingestGh(issueEvents(ctx, { number: 58, user: { login: "demo-anna" }, title: "Rabattcodes", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(4 * DAY) }));
+ingestGh(issueEvents(ctx, { number: 64, user: { login: "demo-anna" }, title: "Fehlerseite 404", state: "open", assignees: [], updated_at: at(DAY) }));
+ingestGh(issueEvents(ctx, { number: 66, user: { login: "demo-anna" }, title: "Produktbilder lazy laden", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(300) }));
+ingestGh(issueEvents(ctx, { number: 38, user: { login: "demo-anna" }, title: "Newsletter-Anmeldung", state: "closed", assignees: [{ login: "demo-cem" }], closed_at: at(2 * DAY), updated_at: at(2 * DAY) }));
 ingestGh(
   pullEvents(ctx, { number: 45, title: "Newsletter-Anmeldung", body: "Closes #38", state: "closed", merged_at: at(2 * DAY), html_url: "https://github.com/demo-team/shop/pull/45", head: { ref: "38-newsletter" }, user: { login: "demo-cem" }, created_at: at(3 * DAY), updated_at: at(2 * DAY) }),
 );
-ingestGh(issueEvents(ctx, { number: 60, title: "Checkout-Seite", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(150) }));
+ingestGh(issueEvents(ctx, { number: 60, user: { login: "demo-anna" }, title: "Checkout-Seite", state: "open", assignees: [{ login: "demo-dana" }], updated_at: at(150) }));
 
 let n = 0;
 const ev = (sid: string, minAgo: number, type: ClientEvent["type"], payload: object, issue: number | null = null): ClientEvent =>

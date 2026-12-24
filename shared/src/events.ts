@@ -81,6 +81,11 @@ export const payloadSchemas = {
     branch: branchName.optional(),
   }),
 
+  "context.injected": z.strictObject({
+    chars: z.number().int().positive(),
+    entries: z.number().int().positive(),
+  }),
+
   "claim.acquired": z.strictObject({ path: repoPath, expires_at: z.iso.datetime() }),
   "claim.renewed": z.strictObject({ path: repoPath, expires_at: z.iso.datetime() }),
   "claim.released": z.strictObject({ path: repoPath }),
@@ -154,6 +159,7 @@ export const CONNECTOR_TYPES = [
   "decision.published",
   "question.asked",
   "summary.published",
+  "context.injected",
 ] as const satisfies readonly EventType[];
 export type ConnectorEventType = (typeof CONNECTOR_TYPES)[number];
 

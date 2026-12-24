@@ -8,9 +8,10 @@
 
 ## Umgang mit Entscheidungen
 
-- Die Entscheidungen E1–E15 in `04_Architektur.md` gelten. **Ändere sie nicht stillschweigend.** Wenn eine Änderung sinnvoll erscheint: als neuen ADR-Vorschlag formulieren (Frage, Varianten, Empfehlung, Begründung) und Kevin oder Katrin entscheiden lassen (beide gleichberechtigt, jeweils auch allein).
+- Die Entscheidungen E1–E15 in `04_Architektur.md` gelten. **Ändere sie nicht stillschweigend.** Wenn eine Änderung sinnvoll erscheint: als neuen ADR-Vorschlag formulieren (Frage, Varianten, Empfehlung, Begründung) und die Projektleitung entscheiden lassen (eine Person genügt, siehe `CLAUDE.md`, „Roles“).
+- Alles andere selbst entscheiden und danach kurz berichten, statt für jeden Schritt zu fragen (`CLAUDE.md`, „Autonomy“).
 - E7 (Rechte-Stufen) und E16 (signierte Freigaben) sind noch nicht final.
-- Ideen aus `08_Verlauf_und_verworfene_Ideen.md` nicht wieder einbringen, außer Kevin oder Katrin fragt ausdrücklich danach.
+- Ideen aus `08_Verlauf_und_verworfene_Ideen.md` nicht wieder einbringen, außer die Projektleitung fragt ausdrücklich danach.
 
 ## Fokus
 

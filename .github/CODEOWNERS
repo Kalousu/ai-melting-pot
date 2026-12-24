@@ -1,4 +1,4 @@
-# Changes to rules, gates and decisions are reviewed by Kevin or Katrin (#17).
+# Changes to rules, gates and decisions are reviewed by a project lead (#17).
 # Enforced only when branch protection on main requires code owner review.
 /CLAUDE.md        @Kalousu @KSeeberg
 /.claude/         @Kalousu @KSeeberg

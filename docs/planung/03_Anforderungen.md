@@ -23,7 +23,7 @@ Legende Phase: siehe `05_Phasenplan.md`.
 | 11 | Mehrere Anbieter (Codex u. a.) | Ändern | später | V1 nur Claude Code; Feld `provider` im Schema hält es offen |
 | 12 | Nachhaken bei fremden Agenten | Übernehmen, ändern | 3 | Mit Rechte-Stufen pro Agent (siehe unten, Entscheidung E7) |
 | 13 | Projektarten über Code hinaus (z. B. Research) | Verschieben | später | Schema neutral halten, sonst nichts bauen |
-| K1 | Datei-Claims mit Sperre | Übernehmen, vereinfacht | 2 | Nur `write`-Claims mit Lease; `watch`/`contract` und Import-Graph später. Bei 8 Personen wertvoller als zu zweit |
+| K1 | Datei-Claims mit Sperre | Ändern | 2 | **Hinweis statt Sperre** (ADR 0004): Wer eine Datei ändern will, die auf einem anderen offenen Branch schon geändert wurde, erfährt es vorher. Bei 8 Personen wertvoller als zu zweit |
 | K2 | Live-Kontext für Agenten | Übernehmen | 2 | Per Hook-Pull; Channel-Push erst Phase 4 |
 | K3 | Zustellung mit Sequenz und Cursor | Übernehmen, vereinfacht | 1 | Ohne Ping-Check, ohne Sperre bei unbestätigten Events |
 | K4 | Entscheidungen explizit melden | Übernehmen | 2 | Tool `publish_decision` im lokalen MCP-Server |

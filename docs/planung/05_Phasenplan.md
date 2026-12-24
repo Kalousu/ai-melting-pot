@@ -13,7 +13,7 @@ Jede Phase endet mit etwas, das das Team im Dashboard sieht, und mit Abnahmekrit
 
 - **Spike 1 – Freigabe aus der Ferne:** einmal per `PermissionRequest`-Hook, einmal per Channel-Permission-Relay (mit `--dangerously-load-development-channels server:<name>`). Ergebnis entscheidet E8. Prüfen: Was passiert im Terminal, während der Hook wartet?
 - **Spike 2 – Hooks im Alltag:** Kommt `additionalContext` aus `PreToolUse` vor der nächsten Aktion bei Claude an? Kann `SessionStart` Kontext einspielen? Wie viel Verzögerung erzeugt ein Hook pro Werkzeugaufruf? Hält der `Stop`-Hook den Agenten zuverlässig für die Zusammenfassung an? Liefert `PostToolUseFailure` brauchbare Fehlertexte? Bun-Funktionen (HTTP, WebSocket, SQLite, Bündeln) verifizieren.
-- Ausgangspunkt: `11_Prototyp_Hook-Test.md`.
+- Ergebnis Spike 2: ADR 0001.
 
 ## Phase 1 – Fundament, Präsenz und Issues
 
@@ -25,14 +25,17 @@ Jede Phase endet mit etwas, das das Team im Dashboard sieht, und mit Abnahmekrit
   - Dreimal derselbe Fehler löst eine Warnung aus.
   - Nach einem Relay-Ausfall kommen gepufferte Events vollständig und ohne Duplikate an.
   - Messung und Befragung wie in Phase 0 wiederholen.
+- **Stand:** gebaut. Der Probelauf mit Messung ist auf das Ende von Phase 2 verschoben (Kevin, 24.12.2026, #45). Die Kriterien, die nur im Team messbar sind (80 % Issue-Zuordnung, Befragung), werden dort mitgeprüft.
 
-## Phase 2 – Koordination
+## Phase 2 – Koordination (läuft seit 24.12.2026)
 
-- **Inhalt:** `write`-Claims mit Lease und Sperre; lokaler MCP-Server mit `publish_decision`, `ask`, `claim`, `get_state`; Hook-Pull für Live-Kontext; Issue-Kontext beim Sitzungsstart (A5, max. ca. 1.000 Tokens); Lagebild regelbasiert, ohne KI.
+- **Inhalt:** Hinweis auf Überschneidungen statt Sperren (ADR 0004); lokaler MCP-Server mit `publish_decision`, `ask`, `get_state`; Hook-Pull für Live-Kontext; Issue-Kontext beim Sitzungsstart (A5, max. ca. 1.000 Tokens); Lagebild regelbasiert, ohne KI.
 - **Abnahme:**
-  - Zwei Agenten wollen dieselbe Datei ändern → der zweite wird mit Begründung blockiert.
+  - Zwei Agenten ändern dieselbe Datei auf verschiedenen offenen Branches → der zweite bekommt vor der Änderung einen Hinweis, das Dashboard zeigt die Überschneidung bei beiden Issues.
   - Eine Entscheidung von Agent A steht im Kontext von Agent B, bevor B seine nächste Datei ändert.
   - Token-Mehrverbrauch durch Koordination wird gemessen und ist klein.
+  - Probelauf mit 2–3 Personen, danach alle 8; Messung und Befragung wie in Phase 0.
+- **Reihenfolge:** #46 Entscheidungen → #47 Kontext → #48 Hinweis auf Überschneidungen → #49 Fragen und Stand abrufen. Danach eine Connector-Version.
 
 ## Phase 3 – Nachhaken
 
@@ -54,6 +57,6 @@ Jede Phase endet mit etwas, das das Team im Dashboard sieht, und mit Abnahmekrit
 
 ## Später-Liste (ausdrücklich NICHT in V1)
 
-Team-Agenten, Multi-Agenten-Pool mit automatischer Aufgabenverteilung, Remote-Agenten in Sandboxes, andere Projektarten (Research), Discord-Anbindung, Agenten mit Persönlichkeit, Connector in Rust, `watch`/`contract`-Claims mit Import-Graph, Produkt/Vermarktung.
+Team-Agenten, Multi-Agenten-Pool mit automatischer Aufgabenverteilung, Remote-Agenten in Sandboxes, andere Projektarten (Research), Discord-Anbindung, Agenten mit Persönlichkeit, Connector in Rust, Datei-Sperren für einzelne heikle Dateien (ADR 0004), `watch`/`contract`-Claims mit Import-Graph, Produkt/Vermarktung.
 
 Neue Ideen kommen auf diese Liste und werden erst nach einer positiven Messung wieder aufgegriffen.

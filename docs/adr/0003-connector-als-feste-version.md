@@ -89,7 +89,7 @@ Gemessen (Bun 1.4.5, Linux, 30 Aufrufe von `hook` ohne Konfiguration, also reine
 - Echter Lauf mit Claude Code gegen ein lokales Relay, nur mit den Hooks und dem MCP-Server aus `amp.js`:
   Sitzung, Werkzeuge und ein Bash-Fehler je einmal gemeldet, Zusammenfassung verlangt und über den gebündelten
   MCP-Server veröffentlicht, Sitzungsende gemeldet.
-- **Nicht geprüft:** macOS und Windows (Startskript `amp.cmd`, Pfade unter `%LOCALAPPDATA%`).
+- **Nicht geprüft:** macOS. Windows 11 ist seit 23.12.2026 geprüft (#6, ab `connector-v0.1.1`).
 
 **Erster Tag:** Nach dem Merge setzt Kevin `connector-v0.1.0` auf `main`. Bis dahin meldet `install` „no release
 tag“; danach installiert jede Person einmal mit dem vollen Aufruf aus der README neu.

@@ -15,8 +15,8 @@ Alle Namen, Issues und Zahlen sind Demodaten. Anna, Ben, Cem, Dana und die Issue
 | --- | --- | --- |
 | Dashboard Phase 1 | Startansicht, Protokoll, Agent verbinden, Login, Zustände, Mobil | Ja. Diese Teile gibt es heute schon in `server/web/main.tsx`, sie bekommen ein neues Aussehen |
 | Neue Ansichten in Phase 1 | Issue-Ansicht, Agent-Detail | Nein, eigenes Issue #33. Code: `server/web/issues.tsx`, `server/web/agent.tsx` |
-| Einstiegsseite | Landing Desktop und Mobil, Login nicht freigeschaltet | Offen. Eine neue Seite vor dem Login |
-| Zielbild Phase 2–3 | Handlungsbedarf, Koordination | Nein. Nur Ausblick, gestrichelt markiert. Nicht bauen, bis die Projektleitung Phase 2 startet |
+| Einstiegsseite | Landing Desktop und Mobil, Login nicht freigeschaltet | Nein, kommt später (Kevin, 20.12.2026). Eine neue Seite vor dem Login |
+| Zielbild Phase 2–3 | Handlungsbedarf, Koordination | Nein. Phase 2 läuft seit 24.12.2026 (`05_Phasenplan.md`), Teile aus Phase 3 noch nicht bauen |
 | Design-System | System | Ja, als Vorlage für `server/web/app.css` |
 
 ## Boards
@@ -69,13 +69,13 @@ Alle Namen, Issues und Zahlen sind Demodaten. Anna, Ben, Cem, Dana und die Issue
 
 ![Login nicht freigeschaltet](bilder/Login-Gesperrt.webp)
 
-### Zielbild Phase 2–3 (nicht bauen)
+### Zielbild Phase 2–3 (Phase 3 noch nicht bauen)
 
 **Handlungsbedarf** (`Ziel-Action`, Phase 3). Freigabe, Frage an das Team, Warnung mit gesperrtem Pausieren. Hängt an E7, E8 und E16.
 
 ![Handlungsbedarf](bilder/Ziel-Action.webp)
 
-**Koordination** (`Ziel-Koordination`, Phase 2). Datei-Sperren mit Lease, gemeldete Entscheidung, eingespielter Kontext, Rechte-Stufen (Phase 3).
+**Koordination** (`Ziel-Koordination`, Phase 2). Gemeldete Entscheidung, eingespielter Kontext, Rechte-Stufen (Phase 3). Die Datei-Sperren mit Lease im Bild sind überholt: Agenten bekommen einen Hinweis statt einer Sperre (ADR 0004).
 
 ![Koordination](bilder/Ziel-Koordination.webp)
 
@@ -119,7 +119,7 @@ Vorschlag für `app.css`:
 - Hanken Grotesk für alles Lesbare. Dünn (300) nur ab 28 px, darunter 400 bis 600.
 - JetBrains Mono für Agenten, Branches, Dateien, Befehle und Zeiten. Mit `font-variant-ligatures: none`, sonst sieht `--relay` aus wie ein Gedankenstrich.
 - Größen: Seitentitel 30/400, Bereich 17–19/500, Text 14,5–16/400, Marke 12–13/600 in Versalien, Mono 12–14.
-- Im Mockup kommen beide Schriften von Google Fonts. Im Dashboard sollten sie vom Relay selbst kommen (beide stehen unter der SIL Open Font License), sonst lädt jede Seite etwas von Google.
+- Im Mockup kommen beide Schriften von Google Fonts. Im Dashboard liefert sie das Relay selbst aus (Kevin, 20.12.2026; beide stehen unter der SIL Open Font License), sonst lädt jede Seite etwas von Google.
 
 ### Glas, Radien, Status
 
@@ -158,7 +158,5 @@ Alles steht still bei `prefers-reduced-motion: reduce`. Karten wachsen beim Dar�
 
 ## Offene Punkte
 
-- **Einstiegsseite:** Gehört die neue Seite vor dem Login zu #5 oder kommt sie später? Entscheidet die Projektleitung.
-- **Schriften:** selbst ausliefern (zwei Schriftdateien im Repo) oder bei Systemschriften bleiben.
 - **Demodaten:** Für Bilder wie im Mockup bräuchte `dev-seed.ts` mehr Personen und Issues.
 - **Impressum und Datenschutz:** Text fehlt, trägt der Betreiber ein.

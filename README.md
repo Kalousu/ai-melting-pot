@@ -3,8 +3,8 @@
 Zeigt automatisch, wer (Mensch oder Agent) an welchem Issue arbeitet, was neu ist und wo etwas hängt.
 Planung und Entscheidungen: `docs/planung/` (verbindlich), `docs/adr/`.
 
-Stand: **Phase 1** (Fundament, Präsenz, Issues). Claims, MCP-Werkzeuge außer `publish_summary`,
-Freigaben und Pause kommen in Phase 2–3.
+Stand: Phase 1 (Fundament, Präsenz, Issues) ist gebaut, **Phase 2** (Koordination: Entscheidungen, Kontext für Agenten,
+Hinweise auf Überschneidungen, Fragen) läuft. Freigaben, Nachrichten und Pause kommen in Phase 3.
 
 ## Aufbau
 

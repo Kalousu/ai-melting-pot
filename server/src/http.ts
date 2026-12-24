@@ -1,5 +1,3 @@
-// Small HTTP helpers (no framework, E10).
-
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -16,7 +14,6 @@ export class HttpError extends Error {
 
 const MAX_BODY = 512 * 1024;
 
-/** Reads a body with a hard size limit (header and actual length). */
 export async function readBody(req: Request, max = MAX_BODY): Promise<string> {
   const len = Number(req.headers.get("content-length") ?? 0);
   if (len > max) throw new HttpError(413, "body too large");
@@ -34,7 +31,6 @@ export async function readJson(req: Request, max = MAX_BODY): Promise<unknown> {
   }
 }
 
-/** Fixed-window rate limiter, in memory (one relay process). */
 export class RateLimiter {
   private hits = new Map<string, { n: number; reset: number }>();
   constructor(private limit: number, private windowMs: number) {}

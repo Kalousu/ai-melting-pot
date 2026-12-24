@@ -105,7 +105,6 @@ describe("webhook mapping (E15)", () => {
     expect(row()).toEqual([{ number: 7, state: "open", draft: 1, linked_issues: "[42]" }]);
     await hook(app, "pull_request", { repository, action: "closed", pull_request: pr({ state: "closed", updated_at: "2026-12-12T09:20:00Z" }) });
     expect(row()).toEqual([{ number: 7, state: "closed", draft: 0, linked_issues: "[42]" }]);
-    // a late, older delivery does not reopen it
     await hook(app, "pull_request", { repository, action: "edited", pull_request: pr() });
     expect(row()).toEqual([{ number: 7, state: "closed", draft: 0, linked_issues: "[42]" }]);
     await hook(app, "pull_request", { repository, action: "closed", pull_request: pr({ state: "closed", merged_at: "2026-12-12T09:30:00Z", updated_at: "2026-12-12T09:30:00Z" }) });
@@ -160,7 +159,7 @@ describe("polling (E15)", () => {
       return new Response("nope", { status: 404 });
     };
     const r = await pollOnce(app, { token: "ro-token", repo: REPO, fetch: fakeFetch });
-    expect(r).toEqual({ issues: 2, pulls: 1, stored: 1 }); // pr.opened already known from the webhook
+    expect(r).toEqual({ issues: 2, pulls: 1, stored: 1 });
     expect(types(db)).toEqual(["pr.opened", "issue.assigned"]);
     await pollOnce(app, { token: "ro-token", repo: REPO, fetch: fakeFetch });
     expect(calls.at(-2)).toContain("since=2026-12-12T09%3A59%3A00.000Z");

@@ -1,7 +1,3 @@
-// `amp mcp` – local MCP server (stdio): publish_summary (E14) and publish_decision (E6).
-// The tools do no network I/O: the PostToolUse hook sees their input and sends a sanitized
-// summary.published or decision.published event with the right session id (ADR 0002, D1).
-// They are offered only in team repos listed at install (D3, D18), so other projects never see them.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -10,7 +6,6 @@ import { loadConfig } from "./config.ts";
 import { repoInfo } from "./git.ts";
 import { VERSION } from "./version.ts";
 
-/** Claude Code starts MCP servers in the session directory and sets CLAUDE_PROJECT_DIR (checked with 2.1.346). */
 export function teamToolsOffered(dir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd()): boolean {
   const cfg = loadConfig();
   if (!cfg || cfg.disconnected) return false;

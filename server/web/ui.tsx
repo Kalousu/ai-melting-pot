@@ -1,4 +1,3 @@
-// Pieces shared by the dashboard views.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Decision, SessionInfo, StoredEvent } from "@amp/shared";
 import { duration, loadErrorText, parseIssueInput, type Issue } from "./lib.ts";
@@ -21,7 +20,6 @@ export const Icon = ({ d }: { d: string }) => (
 
 export const isBad = (e: StoredEvent) => e.type.startsWith("alert") || e.type === "tool.failed";
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-/** Time of day, with the date when it was not today. */
 export const when = (iso: string) =>
   new Date(iso).toDateString() === new Date().toDateString()
     ? clock(iso)
@@ -38,7 +36,6 @@ export const IssueLink = ({ n, issues }: { n: number | null; issues: Map<number,
     <>ohne Issue</>
   );
 
-/** Who did it: agents link to their session, people and GitHub are plain text. */
 export const Actor = ({ e }: { e: StoredEvent }) =>
   e.identity && e.session_id ? <a href={`#agent/${e.session_id}`}>{e.identity}</a> : <>{e.identity ?? e.person ?? "GitHub"}</>;
 
@@ -70,7 +67,6 @@ export function Summary({ e, meta }: { e: Extract<StoredEvent, { type: "summary.
   );
 }
 
-/** What was decided and why (K4). */
 export function DecisionCard({ e, meta }: { e: Decision; meta?: ReactNode }) {
   const { title, decision, reason, alternatives, files } = e.payload;
   return (
@@ -113,10 +109,6 @@ export function Files({ files }: { files: { path: string; edits: number }[] }) {
   );
 }
 
-/**
- * Reads a view from the relay and reads it again when `rev` changes (a new live event, a reconnect or the 30 s tick),
- * at most once per second. A failed refresh keeps the last good data; the badge already says "offline".
- */
 export function useLive<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,14 +117,15 @@ export function useLive<T>(path: string) {
 
   const load = useCallback(() => {
     const id = ++current.current;
+    const isOutdated = () => id !== current.current;
     api<T>(path)
       .then((d) => {
-        if (id !== current.current) return; // a newer request is on its way
+        if (isOutdated()) return;
         setData(d);
         setError(null);
       })
       .catch((e: Error) => {
-        if (id !== current.current) return;
+        if (isOutdated()) return;
         if (e.message.startsWith("unknown ")) setError("unknown");
         else setError(e.message === "401" ? "Du bist nicht mehr angemeldet. Bitte lade die Seite neu." : loadErrorText(e));
       });
@@ -190,7 +183,6 @@ export function AssignIssue({ sessionId, current, onDone }: { sessionId: string;
       className="inline"
       onSubmit={(e) => {
         e.preventDefault();
-        // a typo must never silently remove a correct mapping (#13)
         const parsed = parseIssueInput(val);
         if (!parsed.ok) {
           setErr("Bitte nur eine Issue-Nummer eingeben, z. B. 42. Leer lassen entfernt die Zuordnung.");

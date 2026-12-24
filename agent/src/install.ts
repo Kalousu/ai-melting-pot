@@ -1,6 +1,3 @@
-// `amp install` / `amp uninstall`: hooks in the USER settings (E3, never in the repo),
-// MCP server in the user scope, token in a 600 file, `amp` command. Idempotent; backs up settings.json.
-// Hooks run a fixed release file (ADR 0003), so switching branches in the clone changes nothing.
 import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { loadConfig, saveConfig, saveToken, writeFileAtomic, type Config } from "./config.ts";
@@ -21,7 +18,6 @@ export const HOOK_EVENTS = [
 
 const q = (s: string) => (/^[\w./@:+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 export const hookCommand = (entry = selfEntry()) => `${q(process.execPath)} ${q(entry)} hook`;
-/** Ours: a release file (amp.js) or, from before ADR 0003, the clone's cli.ts. Windows settings hold backslash paths (#8). */
 export const isOurs = (cmd: unknown): boolean => {
   if (typeof cmd !== "string") return false;
   return /(\/agent\/src\/cli\.ts|\/amp\.js)['"]? hook$/.test(cmd.replace(/\\/g, "/"));
@@ -32,7 +28,6 @@ type HookEntry = { matcher?: string; hooks: { type: string; command?: string; ti
 type Permissions = { allow?: string[]; [k: string]: unknown };
 type Settings = { hooks?: Record<string, HookEntry[]>; permissions?: Permissions; [k: string]: unknown };
 
-/** Allowed in user settings; the tools only exist in listed team repos (see mcp.ts), so this grants nothing elsewhere. */
 export const TOOL_PERMISSIONS = [SUMMARY_TOOL, DECISION_TOOL];
 
 function readSettings(): Settings {
@@ -40,7 +35,7 @@ function readSettings(): Settings {
   if (!existsSync(p)) return {};
   const text = readFileSync(p, "utf8");
   if (!text.trim()) return {};
-  return JSON.parse(text) as Settings; // throws on invalid JSON → we never overwrite a file we cannot read
+  return JSON.parse(text) as Settings;
 }
 
 function writeSettings(s: Settings): void {
@@ -49,7 +44,6 @@ function writeSettings(s: Settings): void {
   writeFileAtomic(p, JSON.stringify(s, null, 2) + "\n", 0o600);
 }
 
-/** Removes our hook handlers and our permission entries, keeps everything else untouched. */
 export function withoutOurHooks(s: Settings): Settings {
   s = withoutOurPermissions(s);
   if (!s.hooks) return s;
@@ -84,10 +78,6 @@ function withoutOurPermissions(s: Settings): Settings {
   return Object.keys(next).length ? { ...rest, permissions: next } : rest;
 }
 
-/**
- * "incomplete": an older install lacks newer hooks (e.g. SubagentStop) → run install again.
- * "clone": hooks still run the clone's cli.ts (before ADR 0003) and change with every branch switch → run install again.
- */
 export function hooksStatus(): "installed" | "incomplete" | "clone" | "missing" {
   try {
     const s = readSettings();
@@ -112,7 +102,6 @@ function launcherText(entry: string): string {
 
 const isOurLauncher = (p: string) => existsSync(p) && readFileSync(p, "utf8").includes(LAUNCHER_MARK);
 
-/** The `amp` command: a two-line script that starts the installed release. Never replaces a foreign `amp`. */
 function writeLauncher(entry: string): string {
   const p = launcherPath();
   if (existsSync(p) && !isOurLauncher(p)) return `${p} exists and is not ours; left untouched (run: bun ${entry})`;
@@ -131,10 +120,6 @@ function runClaude(args: string[]): boolean {
   }
 }
 
-/**
- * `project`: repo to add (all earlier ones stay). `entry`: the release file hooks, MCP server and `amp` run
- * (default: this connector itself). `source`: the clone releases are built from, for later `amp install`.
- */
 export type InstallOptions = {
   relayUrl: string;
   token: string;

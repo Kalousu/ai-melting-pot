@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-// amp – connector CLI: hook | mcp | install | uninstall | disconnect | connect | status | flush
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { buildDev, buildRelease, type Release } from "./build.ts";
@@ -20,6 +19,8 @@ const SHARED = `What is shared with the relay (only for repos listed under "proj
   - what your agent writes with publish_summary (run summary) and publish_decision (decision and reason)
 Never shared: prompt texts, file contents, tool outputs, Claude's answers, anything outside the listed repos.`;
 
+const RUNS_UNTIL_STDIO_CLOSES = -1;
+
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : undefined;
@@ -29,7 +30,6 @@ const INSTALL_USAGE = `usage: amp install [--relay https://<dashboard>] [--proje
   First install: run inside the team repo; the token is asked for (hidden) or read from AMP_TOKEN / stdin.
   Update: git pull in your clone, then amp install (installs the newest connector-v<x.y.z> tag).`;
 
-/** Token never echoed (#7): hidden terminal input, else AMP_TOKEN or stdin (pipe). */
 async function readToken(): Promise<string> {
   if (!process.stdin.isTTY) return await Bun.stdin.text();
   if (!canReadHidden()) throw new Error("cannot hide terminal input here; pass the token via AMP_TOKEN or stdin instead");
@@ -48,11 +48,11 @@ async function main(): Promise<number> {
       } catch (e) {
         log(`hook error: ${(e as Error).message}`);
       }
-      return 0; // never block the agent because of the connector
+      return 0;
     }
     case "mcp":
       await runMcp();
-      return -1; // keep the process alive; the stdio transport ends it
+      return RUNS_UNTIL_STDIO_CLOSES;
     case "install":
       return await installCommand();
     case "uninstall":
@@ -116,10 +116,6 @@ async function main(): Promise<number> {
   }
 }
 
-/**
- * install: pick the release (newest tag of the clone, --version, --dev, or the running release itself),
- * build it if needed, then let that release register itself, so hook list and code always match (ADR 0003).
- */
 async function installCommand(): Promise<number> {
   const cfg = loadConfig();
   const relayUrl = arg("relay") ?? cfg?.relay_url;
@@ -127,10 +123,10 @@ async function installCommand(): Promise<number> {
     console.error(INSTALL_USAGE);
     return 2;
   }
-  // Only the first install takes the current repo implicitly; later ones never add a repo by accident.
   const here = repoInfo(process.cwd())?.project;
-  const project = arg("project") ?? (cfg?.projects.length ? undefined : here);
-  if (!project && !cfg?.projects.length) {
+  const isFirstInstall = !cfg?.projects.length;
+  const project = arg("project") ?? (isFirstInstall ? here : undefined);
+  if (!project && isFirstInstall) {
     console.error("run the first install inside the team repo (needs a git remote 'origin') or pass --project");
     return 2;
   }
@@ -193,4 +189,4 @@ async function chooseRelease(source: string | undefined): Promise<Release> {
 }
 
 const code = await main();
-if (code >= 0) process.exit(code);
+if (code !== RUNS_UNTIL_STDIO_CLOSES) process.exit(code);

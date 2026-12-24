@@ -1,4 +1,3 @@
-// Project and branch from the working directory (branch is in no hook input, ADR 0001 T6).
 import { normalizeRemoteUrl } from "@amp/shared";
 
 function git(cwd: string, args: string[]): string | null {

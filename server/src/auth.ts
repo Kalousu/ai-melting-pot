@@ -1,4 +1,3 @@
-// Identities with tokens (E11). Tokens are random, shown once, stored only as sha256 hash.
 import type { Database } from "bun:sqlite";
 
 export type Identity = { id: number; name: string; person_id: number; person: string };
@@ -32,7 +31,6 @@ export function setPersonEnabled(db: Database, login: string, enabled: boolean):
   db.query("UPDATE persons SET enabled = ? WHERE github_login = ?").run(enabled ? 1 : 0, login);
 }
 
-/** Creates an identity and returns the plain token exactly once. */
 export function createIdentity(db: Database, personLogin: string, identityName: string): { identity: Identity; token: string } {
   if (!/^[a-z0-9][a-z0-9-]{1,48}$/.test(identityName)) throw new Error("identity name: lowercase letters, digits, dashes");
   const person = getPersonByLogin(db, personLogin);
@@ -44,7 +42,6 @@ export function createIdentity(db: Database, personLogin: string, identityName: 
   return { identity, token };
 }
 
-/** Replace the token of an existing identity (old token stops working immediately). */
 export function rotateIdentityToken(db: Database, identityName: string): string {
   const token = newToken();
   const r = db.query("UPDATE identities SET token_hash = ?, revoked = 0 WHERE name = ?").run(hashToken(token), identityName);
@@ -74,7 +71,6 @@ export function bearer(req: Request): string | null {
   return m ? m[1]! : null;
 }
 
-// ---- dashboard web sessions (cookie) ----
 const WEB_SESSION_DAYS = 14;
 export const WEB_COOKIE = "amp_session";
 

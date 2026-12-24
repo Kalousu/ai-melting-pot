@@ -5,7 +5,7 @@ import { createApp } from "./app.ts";
 import { openDb } from "./db.ts";
 import { issueEvents, pullEvents, pushEvent, type Mapped } from "./github/map.ts";
 import { assignIssueManually } from "./rules/issue-mapping.ts";
-import { closedIssues, issueDetail, openIssues, sessionDetail } from "./views.ts";
+import { ISSUE_SCOPE, closedIssues, issueDetail, openIssues, sessionDetail } from "./views.ts";
 
 const NOW = new Date("2026-12-12T12:00:00.000Z");
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -86,6 +86,14 @@ describe("open issues (#33)", () => {
     expect(rows.get(60)).toMatchObject({ last_activity: ago(90), pushed_at: ago(120), pull: { number: 70, state: "open", draft: true } });
   });
 
+  test("an older event that arrives late does not hide newer activity", () => {
+    const s = setup();
+    s.issue(42, "Login", 5 * DAY);
+    s.push("42-login", 10);
+    s.push("42-login-old", 300);
+    expect(openIssues(s.db, NOW)[0]).toMatchObject({ last_activity: ago(10) });
+  });
+
   test("a PR closed without merging is no open PR; ended or silent sessions are not active", () => {
     const s = setup();
     s.issue(42, "Login", 10 * DAY);
@@ -103,10 +111,10 @@ describe("recently closed issues (#33)", () => {
     closed(1, 13 * DAY, { assignees: [{ login: "kevin" }] });
     closed(2, 60);
     closed(3, 15 * DAY);
-    closed(4, 20 * DAY, { updated_at: ago(5) }); // closed long ago, commented just now
+    closed(4, 20 * DAY, { updated_at: ago(5) });
     s.issue(5, "Open", 60);
     s.pull(70, "Closes #2", 90, { state: "closed", merged_at: ago(60), updated_at: ago(60) });
-    s.pull(71, "Closes #1", 13 * DAY, { state: "closed" }); // not merged
+    s.pull(71, "Closes #1", 13 * DAY, { state: "closed" });
     expect(closedIssues(s.db, NOW)).toMatchObject([
       { number: 2, closed_at: ago(60), assignees: [], pull: { number: 70, state: "merged" } },
       { number: 1, closed_at: ago(13 * DAY), assignees: ["kevin"], pull: null },
@@ -128,7 +136,6 @@ describe("issue detail (#33)", () => {
   test("history without single tool calls, files counted, tools on request", () => {
     const s = setup();
     s.issue(42, "Login", 3 * DAY, { assignees: [{ login: "katrin" }] });
-    // the session starts without an issue number; the start still belongs to the issue's history
     s.send(s.katrin, start("a", 60, "main"), edit("a", 50, "a.ts", 42), edit("a", 49, "a.ts", 42), edit("a", 48, "b.ts", 42), edit("a", 47, "(outside repo)", 42), fail("a", 46), summary("a", 40, 42), ev("a", 39, "session.idle", { summary_requested: false }));
     const d = issueDetail(s.db, 42, false, NOW)!;
     expect(d.issue).toMatchObject({ title: "Login", state: "open", assignees: ["katrin"] });
@@ -144,7 +151,7 @@ describe("issue detail (#33)", () => {
     s.issue(51, "Cart", DAY);
     s.send(s.katrin, start("a", 60, "42-login"), edit("a", 50, "a.ts", 42), summary("a", 40, 42));
     assignIssueManually(s.db, "a", 51);
-    s.send(s.katrin, summary("a", 5, 42)); // the connector still sends the old number
+    s.send(s.katrin, summary("a", 5, 42));
     expect(issueDetail(s.db, 42, true, NOW)).toMatchObject({ events: [], sessions: [], calls: 0, last_activity: ago(DAY) });
     expect(issueDetail(s.db, 51, false, NOW)!.events.map((e) => e.type)).toEqual(["summary.published", "summary.published", "session.started"]);
     const rows = new Map(openIssues(s.db, NOW).map((r) => [r.number, r]));
@@ -159,6 +166,13 @@ describe("issue detail (#33)", () => {
     s.send(s.katrin, start("a", 60, "main"), summary("a", 40, 42), summary("a", 5, 51));
     expect(issueDetail(s.db, 42, false, NOW)).toMatchObject({ sessions: [], events: [{ type: "summary.published" }], last_activity: ago(40) });
     expect(issueDetail(s.db, 51, false, NOW)!.events.map((e) => e.ts)).toEqual([ago(5), ago(60)]);
+  });
+
+  test("one issue is found through indexes, never by walking all events", () => {
+    const steps = setup().db.query(`EXPLAIN QUERY PLAN ${ISSUE_SCOPE} SELECT * FROM scope`).all({ n: 42, project }) as { detail: string }[];
+    const plan = steps.map((s) => s.detail);
+    expect(plan).toContainEqual(expect.stringMatching(/^SEARCH e USING COVERING INDEX events_session/));
+    expect(plan.filter((d) => /^SCAN (e|events)\b/.test(d))).toEqual([]);
   });
 
   test("a PR that closes several issues shows up in each of them", () => {

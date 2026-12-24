@@ -1,4 +1,3 @@
-// POST /webhooks/github – signature-checked GitHub webhooks (E15).
 import { timingSafeEqual } from "node:crypto";
 import type { App } from "../app.ts";
 import { error, json, readBody } from "../http.ts";

@@ -72,7 +72,6 @@ describe("event schema", () => {
 
 describe("redaction", () => {
   const cases: [string, string][] = [
-    // fake secrets are split so the repo guard (scripts/guard.ts) does not see them as real ones
     ["token " + "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789 end", "ghp_"],
     ["key " + "sk-ant-" + "api03-abcdefghijklmnopqrstuv", "sk-ant"],
     ["AKIA" + "ABCDEFGHIJKLMNOP", "AKIA"],
@@ -127,7 +126,9 @@ describe("issue detection (E13)", () => {
     expect(issueFromBranch("gh_12_fix")).toBe(12);
     expect(issueFromBranch("main")).toBeNull();
     expect(issueFromBranch("v2-release")).toBeNull();
-    expect(issueFromBranch("2026-12-release")).toBe(2026); // known ambiguity, documented
+  });
+  test("known ambiguity: a branch that starts with a year is read as that issue number", () => {
+    expect(issueFromBranch("2026-12-release")).toBe(2026);
   });
   test("from PR text, closing keywords first", () => {
     expect(issueRefsFromPrText("Refs #3. Closes #42")).toEqual([42, 3]);

@@ -1,5 +1,3 @@
-// Pure mapping: Claude Code hook input → events (allowlist, V4) + hook output + new local state.
-// Never forwards prompt, tool_response, last_assistant_message or file contents.
 import { posix, win32 } from "node:path";
 import {
   LIMITS,
@@ -33,16 +31,15 @@ export const SUMMARY_REASON =
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
-// The path style is taken from the path itself, not from the platform, so Linux CI covers Windows too (#6).
+const GIT_BASH_DRIVE = /^\/([a-z])(?=\/)/i;
 const isWindowsPath = (p: string) => /^(?:[a-z]:[\\/]|\\\\)/i.test(p);
 
 const OUTSIDE_REPO = "(outside repo)";
 
-/** Repo-relative path with "/", or a neutral marker for files outside the repo (no home paths leave the machine). */
 export function safePath(p: string, root: string | null): string {
   const windows = isWindowsPath(p) || (root !== null && isWindowsPath(root));
   const { isAbsolute, relative } = windows ? win32 : posix;
-  const file = windows ? p.replace(/^\/([a-z])(?=\/)/i, "$1:") : p; // Git Bash: /c/x → c:/x
+  const file = windows ? p.replace(GIT_BASH_DRIVE, "$1:") : p;
   const clean = (s: string) => sanitizeText(windows ? s.replace(/\\/g, "/") : s, LIMITS.path);
   if (!isAbsolute(file)) return clean(file);
   if (!root) return OUTSIDE_REPO;
@@ -50,25 +47,28 @@ export function safePath(p: string, root: string | null): string {
   return rel.startsWith("..") || isAbsolute(rel) ? OUTSIDE_REPO : clean(rel || ".");
 }
 
+const SPACE_EVEN_IF_ESCAPED = "\\\\? ";
+const SHORT_8_3_NAME = "[^\\\\/\\s'\"]{1,6}~\\d";
 const escapeRegExp = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 
-/**
- * Matches every spelling of a Windows path: C:\x, C:/x, C:\\x (escaped), /c/x (Git Bash), /mnt/c/x (WSL), any case.
- * For the home directory also without drive, with its 8.3 short name (LONGNA~1) and as Claude's project
- * folder name (C--Users-name), because each of them contains the user name.
- */
+function repoFilesNamedByAgent(files: unknown, root: string | null): string[] {
+  const relative = (Array.isArray(files) ? files : [])
+    .flatMap((f) => (typeof f === "string" && f.trim() ? [safePath(f.trim(), root).replace(/^(\.\/)+(?=.)/, "")] : []))
+    .filter((f) => f !== OUTSIDE_REPO && !f.startsWith("~") && !f.split("/").includes(".."));
+  return [...new Set(relative)].slice(0, LIMITS.listItems);
+}
+
 function windowsPathPattern(path: string, isHome: boolean): RegExp {
   const parts = path.split(/[\\/]+/).filter(Boolean);
   const drive = /^[a-z]:$/i.test(parts[0] ?? "") ? parts.shift()![0]! : null;
-  const names = parts.map((s) => escapeRegExp(s).replace(/ /g, "\\\\? ")); // "\ " in shell commands
-  if (isHome && names.length) names.push(`(?:${names.pop()}|[^\\\\/\\s'"]{1,6}~\\d)`);
-  const prefix = drive ? `(?:${drive}:|/(?:mnt/|cygdrive/)?${drive})${isHome ? "?" : ""}` : "";
-  const spelled = prefix + names.map((n) => "[\\\\/]+" + n).join("");
-  const folder = path.replace(/[\\/]+$/, "").replace(/[^a-z0-9]/gi, "-");
-  return new RegExp(isHome ? `${spelled}|${folder}` : spelled, "giu");
+  const names = parts.map((s) => escapeRegExp(s).replace(/ /g, SPACE_EVEN_IF_ESCAPED));
+  if (isHome && names.length) names.push(`(?:${names.pop()}|${SHORT_8_3_NAME})`);
+  const anyDriveSpelling = drive ? `(?:${drive}:|/(?:mnt/|cygdrive/)?${drive})${isHome ? "?" : ""}` : "";
+  const spelled = anyDriveSpelling + names.map((n) => "[\\\\/]+" + n).join("");
+  const claudeProjectFolder = path.replace(/[\\/]+$/, "").replace(/[^a-z0-9]/gi, "-");
+  return new RegExp(isHome ? `${spelled}|${claudeProjectFolder}` : spelled, "giu");
 }
 
-/** Removes repo root and home directory from free text (commands, errors). */
 export function scrubPaths(text: string, root: string | null, home: string): string {
   const scrub = (t: string, path: string, by: string, isHome: boolean) =>
     isWindowsPath(path) ? t.replace(windowsPathPattern(path, isHome), by) : t.split(path).join(by);
@@ -103,7 +103,7 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
   const events: ClientEvent[] = [];
   const sid = str(input.session_id) ?? null;
   const ev = str(input.hook_event_name) ?? "";
-  if (!state.project) return { events, state }; // not a reported project
+  if (!state.project) return { events, state };
 
   const issue = () => state.issue ?? (state.branch ? issueFromBranch(state.branch) : null);
   const push = <T extends ConnectorEventType>(type: T, payload: Payload<T>) =>
@@ -125,7 +125,6 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
   const target = toolTarget(tool, input.tool_input, state.repo_root, ctx.home);
   const base = { tool: sanitizeText(tool, LIMITS.shortText), tool_use_id: toolUseId, ...(agentId ? { agent_id: agentId } : {}), ...(target ? { target } : {}) };
 
-  // failures the hooks never saw (V3)
   for (const f of transcriptFailures) {
     if (state.failed_ids.includes(f.tool_use_id)) continue;
     state.failed_ids.push(f.tool_use_id);
@@ -143,9 +142,8 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
   switch (ev) {
     case "SessionStart": {
       const source = str(input.source);
-      // A new process (startup, --resume) loads the amp MCP server if hooks were installed before it started.
-      // compact continues the same process: publish_summary exists exactly when it did before (#3).
-      if (source !== "compact") state.started_with_connector = true;
+      const isNewProcess = source !== "compact";
+      if (isNewProcess) state.started_with_connector = true;
       push("session.started", {
         source: (["startup", "resume", "clear", "compact", "fork"].includes(source ?? "") ? source : "startup") as Payload<"session.started">["source"],
         ...(state.branch ? { branch: sanitizeText(state.branch, LIMITS.shortText) } : {}),
@@ -153,7 +151,6 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
       break;
     }
     case "UserPromptSubmit": {
-      // only the issue number, never the prompt text (E13)
       const refs = issueRefsFromText(str(input.prompt) ?? "");
       if (refs.length) state.issue = refs[0]!;
       state.work_since_prompt = 0;
@@ -179,16 +176,13 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
         state.summary_since_prompt = true;
       }
       if (tool === DECISION_TOOL) {
-        // written by the agent, not by Claude Code: may be relative, also to places outside the repo
-        const files = (Array.isArray(i.files) ? i.files : [])
-          .flatMap((f) => (typeof f === "string" && f.trim() ? [safePath(f.trim(), state.repo_root).replace(/^(\.\/)+(?=.)/, "")] : []))
-          .filter((f) => f !== OUTSIDE_REPO && !f.startsWith("~") && !f.split("/").includes(".."));
+        const files = repoFilesNamedByAgent(i.files, state.repo_root);
         push("decision.published", {
           title: clean(i.title, LIMITS.shortText),
           decision: clean(i.decision),
           reason: clean(i.reason),
           ...(str(i.alternatives) ? { alternatives: clean(i.alternatives) } : {}),
-          ...(files.length ? { files: [...new Set(files)].slice(0, LIMITS.listItems) } : {}),
+          ...(files.length ? { files } : {}),
         });
       }
       break;
@@ -211,7 +205,7 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
     case "Stop": {
       const block =
         ctx.requireSummary &&
-        state.started_with_connector && // sessions started before `amp install` do not have publish_summary
+        state.started_with_connector &&
         state.work_since_prompt > 0 &&
         !state.summary_since_prompt &&
         input.stop_hook_active !== true;
@@ -219,8 +213,6 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
       if (block) return { events, state, output: { decision: "block", reason: SUMMARY_REASON } };
       break;
     }
-    case "SubagentStop":
-      break; // only the subagent's transcript failures above (#3)
     case "SessionEnd":
       push("session.ended", { reason: sanitizeText(str(input.reason) ?? "other", LIMITS.shortText) });
       break;

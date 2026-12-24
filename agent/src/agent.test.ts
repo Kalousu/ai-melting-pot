@@ -19,9 +19,8 @@ import { scanSubagentTranscript, scanTranscript } from "./transcript.ts";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `amp-${p}-`));
 process.env.AMP_SKIP_CLAUDE_CLI = "1";
-process.env.AMP_NO_BACKGROUND_FLUSH = "1"; // only the dedicated test starts a background flusher
+process.env.AMP_NO_BACKGROUND_FLUSH = "1";
 
-// ---- a real relay on a random port ----
 const db = openDb(":memory:");
 addPerson(db, "katrin", "Katrin");
 const { token } = createIdentity(db, "katrin", "katrin-frontend");
@@ -73,11 +72,10 @@ describe("mapping and allowlist (V4)", () => {
     expect(scrubPaths("cat /home/someone/notes && ls /work/repo/src", "/work/repo", "/home/someone")).toBe("cat ~/notes && ls ./src");
   });
 
-  // The repo guard forbids home paths, even invented ones, so the tests write <Users> for the folder name.
   const users = (s: string) => s.replace(/<(users)>/gi, "$1");
 
   test("Windows: file paths are repo-relative with / in every spelling (#6)", () => {
-    const root = users("C:/<Users>/someone/work/repo"); // git prints forward slashes
+    const root = users("C:/<Users>/someone/work/repo");
     for (const p of ["C:\\<Users>\\someone\\work\\repo\\src\\a.ts", "c:/<users>/someone/work/repo/src/a.ts", "/c/<Users>/someone/work/repo/src/a.ts", "src\\a.ts"].map(users)) {
       expect(safePath(p, root).toLowerCase()).toBe("src/a.ts");
     }
@@ -187,7 +185,6 @@ describe("Stop hook requires a summary (E14, V6)", () => {
     expect(compacted.state.started_with_connector).toBe(false);
     expect(compacted.events[0]!.payload).toMatchObject({ source: "compact" });
     expect(stop({ ...compacted.state, work_since_prompt: 1 }).output).toBeUndefined();
-    // a session that had the tool keeps the demand after compact
     const withTool = mapHook({ hook_event_name: "SessionStart", session_id: "s", source: "compact" }, st(), ctx);
     expect(stop({ ...withTool.state, work_since_prompt: 1 }).output).toEqual({ decision: "block", reason: SUMMARY_REASON });
   });
@@ -219,7 +216,7 @@ describe("publish_decision (K4, E6)", () => {
       files: ["src/auth/github.ts", "src/auth/session.ts"],
     });
     for (const e of r.events) expect(ClientEventSchema.safeParse(e).success).toBe(true);
-    expect(r.state.summary_since_prompt).toBe(false); // a decision is no summary
+    expect(r.state.summary_since_prompt).toBe(false);
   });
 
   test("files outside the repo are left out, however they are written; odd input stays valid", () => {
@@ -250,7 +247,7 @@ describe("transcript scan (V3)", () => {
     expect(a.failures).toEqual([{ tool_use_id: "e1", tool: "Edit", error: "String to replace not found in file." }]);
     const b = scanTranscript(f, a.offset, names);
     expect(b.failures).toEqual([]);
-    expect(b.offset).toBe(a.offset); // partial line not consumed
+    expect(b.offset).toBe(a.offset);
   });
 
   test("hook-reported failures are not reported twice", () => {
@@ -275,7 +272,6 @@ describe("subagents (#3)", () => {
     writeFileSync(f, failingTool("b1", "Bash", "Exit code 1") + failingTool("e1", "Edit", "<tool_use_error>String to replace not found in file.</tool_use_error>"));
     const failures = scanSubagentTranscript(f);
     expect(failures.map((x) => x.tool)).toEqual(["Bash", "Edit"]);
-    // the Bash failure already came through PostToolUseFailure (same session_id) → only the Edit is new
     const r = mapHook({ hook_event_name: "SubagentStop", session_id: "s", agent_id: "a1" }, st({ failed_ids: ["b1"] }), ctx, failures);
     expect(r.events.map((e) => [e.type, (e.payload as { tool: string }).tool, (e.payload as { agent_id?: string }).agent_id])).toEqual([["tool.failed", "Edit", "a1"]]);
     expect(r.output).toBeUndefined();
@@ -343,7 +339,7 @@ describe("outbox (V1, no lost events, no duplicates)", () => {
     expect(r).toEqual({ sent: 3, rejected: 1, remaining: 0 });
   });
 
-  test.skipIf(process.platform === "win32")("files are private (0600)", () => { // Windows has no mode bits
+  test.skipIf(process.platform === "win32")("files are private (0600)", () => {
     enqueue(mk(1));
     const f = join(process.env.AMP_HOME!, "outbox", pending()[0]!);
     expect(statSync(f).mode & 0o777).toBe(0o600);
@@ -438,7 +434,6 @@ describe("hook end-to-end against a real relay and git repo", () => {
     expect(s).toEqual({ issue: 42, issue_source: "branch", branch: "42-login-page", status: "ended" });
     const types = (db.query("SELECT type FROM events WHERE session_id = ? ORDER BY seq").all(sid) as { type: string }[]).map((r) => r.type);
     expect(types).toEqual(["session.started", "tool.started", "tool.succeeded", "session.idle", "tool.succeeded", "summary.published", "session.idle", "session.ended"]);
-    // no absolute paths in stored events
     const bodies = (db.query("SELECT body FROM events WHERE session_id = ?").all(sid) as { body: string }[]).map((r) => r.body).join("\n");
     expect(bodies).not.toContain(cwd);
     expect(pending()).toHaveLength(0);
@@ -491,7 +486,7 @@ describe("install into user settings (E3)", () => {
     writeFileSync(settings, JSON.stringify(original));
 
     await install({ relayUrl, token, project, verify: true });
-    await install({ relayUrl, token, project, verify: true }); // twice → still one handler per event
+    await install({ relayUrl, token, project, verify: true });
     const s = JSON.parse(readFileSync(settings, "utf8"));
     expect(s.model).toBe("opus");
     expect(s.hooks.PreToolUse).toHaveLength(2);
@@ -499,7 +494,7 @@ describe("install into user settings (E3)", () => {
     expect(s.hooks.Stop[0].hooks[0].command).toBe(hookCommand());
     expect(s.permissions.allow).toEqual(TOOL_PERMISSIONS);
     expect(existsSync(`${settings}.amp-backup`)).toBe(true);
-    if (process.platform !== "win32") expect(statSync(join(process.env.AMP_HOME!, "token")).mode & 0o777).toBe(0o600); // no mode bits there
+    if (process.platform !== "win32") expect(statSync(join(process.env.AMP_HOME!, "token")).mode & 0o777).toBe(0o600);
     expect(readFileSync(launcherPath(), "utf8")).toContain("cli.ts");
     if (process.platform !== "win32") expect(statSync(launcherPath()).mode & 0o111).toBeTruthy();
 
@@ -529,19 +524,18 @@ describe("install into user settings (E3)", () => {
     expect(isOurs("bun /opt/amp/agent/src/cli.ts mcp")).toBe(false);
     expect(isOurs("'C:\\Users\\<user>\\.bun\\bin\\bun.exe' 'C:\\Users\\<user>\\AppData\\Local\\amp\\0.1.0\\amp.js' hook")).toBe(true);
     expect(isOurs("~/.bun/bin/bun ~/.local/share/amp/0.1.0/amp.js hook")).toBe(true);
-    // a Windows install is found, removed, and not doubled by a second install
     const win = "'C:\\Users\\<user>\\.bun\\bin\\bun.exe' 'C:\\Users\\<user>\\amp\\agent\\src\\cli.ts' hook";
     const s = { hooks: Object.fromEntries(HOOK_EVENTS.map((ev) => [ev, [{ hooks: [{ type: "command", command: win, timeout: 10 }] }]])) };
     expect(withoutOurHooks(s)).toEqual({});
     expect(withOurHooks(s).hooks!.Stop).toHaveLength(1);
     process.env.AMP_CLAUDE_SETTINGS = join(tmp("winset"), "settings.json");
     writeFileSync(process.env.AMP_CLAUDE_SETTINGS, JSON.stringify(s));
-    expect(hooksStatus()).toBe("clone"); // still runs the clone's cli.ts (before ADR 0003)
+    expect(hooksStatus()).toBe("clone");
     writeFileSync(process.env.AMP_CLAUDE_SETTINGS, JSON.stringify(withOurHooks(s, "C:\\Users\\<user>\\AppData\\Local\\amp\\0.1.0\\amp.js")));
     expect(hooksStatus()).toBe("installed");
     const { SubagentStop: _new, ...old } = s.hooks;
     writeFileSync(process.env.AMP_CLAUDE_SETTINGS, JSON.stringify({ hooks: old }));
-    expect(hooksStatus()).toBe("incomplete"); // install from before SubagentStop
+    expect(hooksStatus()).toBe("incomplete");
     writeFileSync(process.env.AMP_CLAUDE_SETTINGS, "{}");
     expect(hooksStatus()).toBe("missing");
     delete process.env.AMP_CLAUDE_SETTINGS;
@@ -562,7 +556,6 @@ describe("install into user settings (E3)", () => {
     const ours = withOurHooks(withOurHooks(s));
     expect(ours.permissions!.allow).toEqual(["Bash(ls:*)", ...TOOL_PERMISSIONS]);
     expect(withoutOurHooks(ours)).toEqual(s);
-    // installed by a version that only knew publish_summary: replaced, not doubled, and fully removed
     const older = { ...ours, permissions: { ...ours.permissions, allow: ["Bash(ls:*)", "mcp__amp__publish_summary"] } };
     expect(withOurHooks(older).permissions!.allow).toEqual(["Bash(ls:*)", ...TOOL_PERMISSIONS]);
     expect(withoutOurHooks(older)).toEqual(s);
@@ -576,13 +569,13 @@ describe("install into user settings (E3)", () => {
     const other = tmp("other");
     git(other, "init", "-q");
     git(other, "remote", "add", "origin", "https://github.com/me/private.git");
-    expect(teamToolsOffered(team)).toBe(false); // not installed
+    expect(teamToolsOffered(team)).toBe(false);
     saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
     expect(teamToolsOffered(team)).toBe(true);
     expect(teamToolsOffered(other)).toBe(false);
     expect(teamToolsOffered(tmp("nogit"))).toBe(false);
     saveConfig({ relay_url: relayUrl, projects: [project], disconnected: true, require_summary: true });
-    expect(teamToolsOffered(team)).toBe(false); // emergency brake
+    expect(teamToolsOffered(team)).toBe(false);
   });
 });
 
@@ -596,7 +589,6 @@ describe("connector as a fixed version (ADR 0003)", () => {
     if (p.exitCode !== 0) throw new Error(p.stderr.toString());
     return p.stdout.toString();
   };
-  /** A clone with tag connector-v0.1.0, one more commit on top (with a marker), and node_modules like after `bun install`. */
   function tagged(): string {
     const repo = tmp("clone");
     run(repo, "init", "-q");
@@ -611,7 +603,7 @@ describe("connector as a fixed version (ADR 0003)", () => {
     writeFileSync(join(repo, "agent/src/cli.ts"), readFileSync(join(repo, "agent/src/cli.ts"), "utf8") + 'import "./marker.ts";\n');
     run(repo, "add", "agent");
     run(repo, "commit", "-qm", "after the release");
-    for (const pkg of ["agent", "shared"]) symlinkSync(join(ROOT, pkg, "node_modules"), join(repo, pkg, "node_modules"), "junction"); // Windows: needs no admin rights
+    for (const pkg of ["agent", "shared"]) symlinkSync(join(ROOT, pkg, "node_modules"), join(repo, pkg, "node_modules"), "junction");
     return repo;
   }
 
@@ -628,7 +620,7 @@ describe("connector as a fixed version (ADR 0003)", () => {
     expect(await buildRelease({ repo })).toMatchObject({ version: "0.1.0", built: false });
     expect(readFileSync(r.file, "utf8")).toBe("// installed earlier");
     await expect(buildRelease({ repo, version: "0.2.0" })).rejects.toThrow("not found");
-    expect(run(repo, "status", "--porcelain")).toBe(""); // clone untouched
+    expect(run(repo, "status", "--porcelain")).toBe("");
 
     const dev = await buildDev(repo);
     expect(dev.version).toMatch(/^dev-[0-9a-f]{10}$/);
@@ -657,7 +649,6 @@ describe("connector as a fixed version (ADR 0003)", () => {
     for (const ev of HOOK_EVENTS) expect(s.hooks[ev][0].hooks[0].command).toBe(hookCommand(release));
     expect(loadConfig()?.connector).toEqual({ version: "0.1.0", path: release, source: repo });
 
-    // the clone moves on to a broken branch: the hook command from settings.json still runs the release
     run(repo, "checkout", "-q", "-b", "other-branch");
     writeFileSync(join(repo, "agent/src/cli.ts"), "throw new Error('broken branch');\n");
     const before = count("session.started");
@@ -666,7 +657,6 @@ describe("connector as a fixed version (ADR 0003)", () => {
     expect(hook.code).toBe(0);
     expect(count("session.started")).toBe(before + 1);
 
-    // `amp` is the release too; a second install keeps the stored token and the projects
     const launcher = launcherPath();
     const viaShell = process.platform === "win32" ? ["cmd", "/c", launcher] : ["sh", launcher];
     expect(readFileSync(launcher, "utf8")).toContain(release);

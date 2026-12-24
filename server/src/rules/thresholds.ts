@@ -1,5 +1,3 @@
-// Error thresholds (requirement 6): fixed rules over stored tool.failed events.
-// Stateless: counts from the event table, so it survives restarts and late outbox replays.
 import type { Database } from "bun:sqlite";
 import { SCHEMA_VERSION, type DraftEvent, type StoredEvent } from "@amp/shared";
 
@@ -27,17 +25,15 @@ export function evaluateThresholds(db: Database, fresh: StoredEvent[], now = new
        AND coalesce(json_extract(body, '$.payload.error_signature'), '') = ? LIMIT 1`,
   );
 
-  // Evaluate only the latest failure per session + signature: a batch (e.g. an outbox replay)
-  // may contain several failures, and the latest one sees all earlier ones in its window.
-  const latest = new Map<string, Extract<StoredEvent, { type: "tool.failed" }>>();
+  const latestPerSignature = new Map<string, Extract<StoredEvent, { type: "tool.failed" }>>();
   for (const e of fresh) {
     if (e.type !== "tool.failed" || !e.session_id || e.payload.is_interrupt) continue;
     const key = `${e.session_id}|${e.payload.error_signature}`;
-    const prev = latest.get(key);
-    if (!prev || e.ts > prev.ts) latest.set(key, e);
+    const prev = latestPerSignature.get(key);
+    if (!prev || e.ts > prev.ts) latestPerSignature.set(key, e);
   }
   const burstChecked = new Set<string>();
-  for (const e of [...latest.values()].sort((a, b) => (a.ts < b.ts ? 1 : -1))) {
+  for (const e of [...latestPerSignature.values()].sort((a, b) => (a.ts < b.ts ? 1 : -1))) {
     const t = Date.parse(e.ts);
     const sig = e.payload.error_signature;
 
@@ -46,7 +42,7 @@ export function evaluateThresholds(db: Database, fresh: StoredEvent[], now = new
     const alertSince = iso(now.getTime() - same.windowS * 1000);
     if (nSame >= same.count && !recentAlert.get(e.session_id!, alertSince, "same_error", sig)) {
       out.push(alert(e, now, { rule: "same_error", count: nSame, window_s: same.windowS, error_signature: sig, tool: e.payload.tool }));
-      continue; // one alert per failure is enough
+      continue;
     }
 
     if (burstChecked.has(e.session_id!)) continue;

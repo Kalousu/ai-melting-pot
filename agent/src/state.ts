@@ -1,24 +1,19 @@
-// Per-session local state (never sent as such).
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "./config.ts";
 import { paths } from "./paths.ts";
 
 export type SessionState = {
-  project: string | null; // null = not a reported project → ignore session
+  project: string | null;
   repo_root: string | null;
   branch: string | null;
-  issue: number | null; // from prompt (E13 stage 1); branch issue is derived by the relay
-  /** Tools that changed something since the last prompt (Edit/Write/Bash …). */
+  issue: number | null;
   work_since_prompt: number;
   summary_since_prompt: boolean;
-  /** tool_use_ids already reported as failed by the hook (dedup with transcript scan). */
   failed_ids: string[];
   transcript_offset: number;
-  /** recent tool_use_id → tool name, for transcript scan */
   tool_names: Record<string, string>;
-  resolved: boolean; // repo info looked up
-  /** SessionStart seen with hooks installed → the amp MCP server (publish_summary) is loaded in this session. */
+  resolved: boolean;
   started_with_connector: boolean;
 };
 
@@ -57,7 +52,6 @@ export function deleteState(sessionId: string): void {
   rmSync(file(sessionId), { force: true });
 }
 
-/** Remove state files of sessions idle for more than a week. */
 export function pruneStates(maxAgeMs = 7 * 86400_000, now = Date.now()): void {
   try {
     mkdirSync(paths.state(), { recursive: true });

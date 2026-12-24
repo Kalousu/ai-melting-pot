@@ -1,18 +1,17 @@
-// Server configuration from environment variables. Secrets only via env, never in the repo.
 export type Config = {
   port: number;
   dbPath: string;
-  publicUrl: string; // e.g. https://dashboard.example.org (used for OAuth redirect and install command)
+  publicUrl: string;
   github: {
     clientId: string | null;
     clientSecret: string | null;
     webhookSecret: string | null;
-    token: string | null; // read-only, this repo only (E15)
-    repo: string | null; // "owner/name"
+    token: string | null;
+    repo: string | null;
     pollMinutes: number;
   };
-  devLogin: boolean; // local development only: allows /auth/dev?login=<enabled login>
-  retentionDays: number; // events older than this are deleted; 0 = keep (open decision, 07)
+  devLogin: boolean;
+  retentionDays: number;
 };
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {

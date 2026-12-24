@@ -1,10 +1,10 @@
-// Polling every few minutes as a safety net for missed webhooks (E15). Read-only token, one repo.
 import type { App } from "../app.ts";
 import { issueEvents, projectOf, pullEvents, type GhContext, type GhIssue, type GhPull } from "./map.ts";
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 const KV_SINCE = "github.poll.since";
+const WATERMARK_OVERLAP_MS = 60_000;
 
 export async function pollOnce(app: App, opts: { token: string; repo: string; fetch?: Fetch; api?: string; maxPages?: number }): Promise<{ issues: number; pulls: number; stored: number }> {
   const f = opts.fetch ?? ((u, i) => fetch(u, i));
@@ -32,7 +32,6 @@ export async function pollOnce(app: App, opts: { token: string; repo: string; fe
     for (const m of mapped) stored += app.ingest(app.ctx, null, [m.event], m.person).stored.filter((s) => !s.duplicate).length;
   };
 
-  // issues endpoint also returns PRs; those are skipped in issueEvents
   let issues = 0;
   for (let page = 1; page <= (opts.maxPages ?? 5); page++) {
     const q = new URLSearchParams({ state: "all", per_page: "100", page: String(page), sort: "updated", direction: "asc" });
@@ -43,7 +42,6 @@ export async function pollOnce(app: App, opts: { token: string; repo: string; fe
     if (list.length < 100) break;
   }
 
-  // PRs: newest updated first, stop when older than watermark
   let pulls = 0;
   outer: for (let page = 1; page <= (opts.maxPages ?? 5); page++) {
     const q = new URLSearchParams({ state: "all", per_page: "50", page: String(page), sort: "updated", direction: "desc" });
@@ -56,8 +54,7 @@ export async function pollOnce(app: App, opts: { token: string; repo: string; fe
     if (list.length < 50) break;
   }
 
-  // watermark with overlap so nothing between "list" and "now" is lost
-  const next = new Date(started.getTime() - 60_000).toISOString();
+  const next = new Date(started.getTime() - WATERMARK_OVERLAP_MS).toISOString();
   db.query("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(KV_SINCE, next);
   return { issues, pulls, stored };
 }

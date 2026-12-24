@@ -1,4 +1,3 @@
-// Issue view (#33, requirement 2): who works on what, branch, PR, last activity, left behind?
 import { useEffect, useMemo, useState } from "react";
 import type { ClosedIssueRow, IssueDetail, IssueRow, StoredEvent } from "@amp/shared";
 import {

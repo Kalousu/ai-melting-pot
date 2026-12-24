@@ -1,6 +1,3 @@
-// V3 (ADR 0001): some tool failures reach no hook (e.g. Edit "String to replace not found",
-// permission denials). They do appear in the transcript as tool_result with is_error=true.
-// Reads the transcript incrementally from a byte offset; only error text is extracted.
 import { openSync, readSync, closeSync, fstatSync } from "node:fs";
 
 export type TranscriptFailure = { tool_use_id: string; tool: string; error: string };
@@ -21,7 +18,8 @@ export function scanTranscript(
   }
   try {
     const size = fstatSync(fd).size;
-    if (offset > size) offset = 0; // transcript was rewritten
+    const wasRewritten = offset > size;
+    if (wasRewritten) offset = 0;
     const len = Math.min(size - offset, MAX_CHUNK);
     if (len <= 0) return { failures: [], offset };
     const buf = Buffer.alloc(len);
@@ -32,7 +30,8 @@ export function scanTranscript(
     const failures: TranscriptFailure[] = [];
 
     for (const line of text.split("\n")) {
-      if (!line.includes('"tool_')) continue; // cheap pre-filter
+      const mayHoldToolBlock = line.includes('"tool_');
+      if (!mayHoldToolBlock) continue;
       let d: { type?: string; message?: { content?: unknown } };
       try {
         d = JSON.parse(line);
@@ -70,7 +69,6 @@ function resultText(content: unknown): string {
 
 const MAX_SUBAGENT_BYTES = 32 * 1024 * 1024;
 
-/** Whole transcript of a finished subagent (SubagentStop, #3): its hookless failures are only there. */
 export function scanSubagentTranscript(path: string): TranscriptFailure[] {
   const names: Record<string, string> = {};
   const failures: TranscriptFailure[] = [];

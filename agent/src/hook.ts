@@ -1,5 +1,3 @@
-// `amp hook` – called by Claude Code command hooks (E2). Must never break or noticeably slow the agent:
-// every error is swallowed (logged locally), exit code is always 0.
 import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
@@ -12,6 +10,7 @@ import { deleteState, loadState, pruneStates, saveState } from "./state.ts";
 import { scanSubagentTranscript, scanTranscript, type TranscriptFailure } from "./transcript.ts";
 
 const MAX_STDIN = 2 * 1024 * 1024;
+const MAX_LOG_BYTES = 1024 * 1024;
 const REFRESH_REPO = new Set(["SessionStart", "UserPromptSubmit", "Stop"]);
 const SCAN_TRANSCRIPT = new Set(["PreToolUse", "Stop"]);
 
@@ -34,16 +33,12 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
   if (!sid) return {};
 
   let state = loadState(sid);
-  if (!state.resolved || REFRESH_REPO.has(ev)) {
+  const firstSeen = !state.resolved;
+  if (firstSeen || REFRESH_REPO.has(ev)) {
     const cwd = typeof input.cwd === "string" ? input.cwd : process.cwd();
     const info = repoInfo(cwd);
     const allowed = info && cfg.projects.includes(info.project);
-    if (!state.resolved && typeof input.transcript_path === "string") {
-      // first time we see this session (e.g. resume): skip its history, report only new failures
-      try {
-        state.transcript_offset = statSync(input.transcript_path).size;
-      } catch {}
-    }
+    if (firstSeen && typeof input.transcript_path === "string") state.transcript_offset = endOfEarlierHistory(input.transcript_path);
     state = { ...state, resolved: true, project: allowed ? info.project : null, repo_root: allowed ? info.root : null, branch: allowed ? info.branch : null };
   }
   if (!state.project) {
@@ -64,7 +59,7 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
   const res = mapHook(input, state, {
     now: opts.now ?? new Date(),
     newId: () => crypto.randomUUID(),
-    home: process.platform === "win32" ? homedir() : (process.env.HOME ?? homedir()), // HOME may be a different folder on Windows
+    home: userHome(),
     requireSummary: cfg.require_summary,
   }, failures);
 
@@ -74,13 +69,27 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
   } else saveState(sid, res.state);
 
   enqueue(res.events);
-  const envBudget = Number(process.env.AMP_FLUSH_BUDGET_MS); // tuning/diagnostics only
-  const budget = opts.flushBudgetMs ?? (envBudget >= 0 && process.env.AMP_FLUSH_BUDGET_MS ? envBudget : ev === "SessionEnd" ? 800 : 300);
-  const fr = await flush(cfg.relay_url, token, budget);
+  const fr = await flush(cfg.relay_url, token, opts.flushBudgetMs ?? flushBudgetMs(ev));
   if (fr.error) log(`flush: ${fr.error}, ${fr.remaining} pending`);
   if (fr.remaining > 0) spawnBackgroundFlush();
 
   return res.output ? { stdout: JSON.stringify(res.output) } : {};
+}
+
+const userHome = () => (process.platform === "win32" ? homedir() : (process.env.HOME ?? homedir()));
+
+function endOfEarlierHistory(transcript: string): number {
+  try {
+    return statSync(transcript).size;
+  } catch {
+    return 0;
+  }
+}
+
+function flushBudgetMs(ev: string): number {
+  const override = Number(process.env.AMP_FLUSH_BUDGET_MS || NaN);
+  if (override >= 0) return override;
+  return ev === "SessionEnd" ? 800 : 300;
 }
 
 export function log(msg: string): void {
@@ -88,7 +97,7 @@ export function log(msg: string): void {
     const p = paths.log();
     mkdirSync(dirname(p), { recursive: true, mode: 0o700 });
     try {
-      if (statSync(p).size > 1024 * 1024) return; // keep the local log small
+      if (statSync(p).size > MAX_LOG_BYTES) return;
     } catch {}
     appendFileSync(p, `${new Date().toISOString()} ${msg.slice(0, 500)}\n`, { mode: 0o600 });
   } catch {}

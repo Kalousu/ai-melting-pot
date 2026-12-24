@@ -1,4 +1,3 @@
-// Dashboard routes: GitHub OAuth login (E11), cookie-authenticated API, WebSocket, static app.
 import type { Server } from "bun";
 import { z } from "zod";
 import { readEvents, headSeq, getLastVisit, setLastVisit } from "../store.ts";
@@ -27,6 +26,8 @@ export type StaticAssets = { html: string; js: string; css: string; fonts?: Reco
 
 const OAUTH_STATE_COOKIE = "amp_oauth_state";
 
+const IDENTITY_ONLY = "";
+
 export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAssets, opts: { fetch?: Fetch } = {}) {
   const db = app.ctx.db;
   const f = opts.fetch ?? ((u, i) => fetch(u, i));
@@ -41,7 +42,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
     if (!p) throw new HttpError(401, "login required");
     return p;
   };
-  /** CSRF protection for cookie-authenticated writes and the WebSocket. */
   const sameOrigin = (req: Request) => {
     const o = req.headers.get("origin");
     if (o !== origin) throw new HttpError(403, "bad origin");
@@ -50,7 +50,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
   return async (req: Request, url: URL, server: Server<WsData> | null) => {
     const p = url.pathname;
 
-    // ---- static app ----
     if (req.method === "GET" && (p === "/" || p === "/index.html")) {
       return new Response(assets().html, {
         headers: {
@@ -65,7 +64,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
     const fontData = font ? assets().fonts?.[font[1]!] : undefined;
     if (fontData) return new Response(fontData, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=604800" } });
 
-    // ---- login ----
     if (p === "/auth/github/login") {
       if (!cfg.github.clientId) return error(503, "GitHub login not configured");
       const state = crypto.randomUUID();
@@ -73,7 +71,7 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       u.searchParams.set("client_id", cfg.github.clientId);
       u.searchParams.set("redirect_uri", `${cfg.publicUrl}/auth/github/callback`);
       u.searchParams.set("state", state);
-      u.searchParams.set("scope", ""); // identity only, no repo access
+      u.searchParams.set("scope", IDENTITY_ONLY);
       u.searchParams.set("allow_signup", "false");
       return new Response(null, { status: 302, headers: { location: u.toString(), "set-cookie": cookie(OAUTH_STATE_COOKIE, state, 600) } });
     }
@@ -95,7 +93,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
         signal: AbortSignal.timeout(10_000),
       });
       const user = (await userRes.json().catch(() => ({}))) as { login?: string };
-      // the GitHub user token is not stored
       return finishLogin(user.login);
     }
     if (p === "/auth/dev" && cfg.devLogin) return finishLogin(url.searchParams.get("login") ?? undefined);
@@ -106,7 +103,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       return json({ ok: true }, 200, { "set-cookie": cookie(WEB_COOKIE, "", 0) });
     }
 
-    // ---- WebSocket (read-only live feed) ----
     if (p === "/ws") {
       sameOrigin(req);
       const person = me(req);
@@ -114,7 +110,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       return error(400, "websocket upgrade failed");
     }
 
-    // ---- dashboard API ----
     if (p === "/api/me" && req.method === "GET") {
       const person = me(req);
       const msg: DashboardServerMessage = { kind: "hello", person: person.github_login, last_visit_seq: getLastVisit(db, person.id), head_seq: headSeq(db) };
@@ -132,7 +127,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
     }
     if (p === "/api/stats" && req.method === "GET") {
       me(req);
-      // team level only, no per-person numbers (10_Arbeitsregeln: no ranking of individuals)
       return json({ issue_mapping_7d: issueMappingRate(db, 7, app.ctx.now()) });
     }
     if (p === "/api/issues" && req.method === "GET") {
@@ -142,7 +136,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       }[];
       return json(rows.map((r) => ({ ...r, assignees: JSON.parse(r.assignees) as string[] })));
     }
-    // ---- issue view and agent detail (#33): history from the database, the browser only holds recent events ----
     if (p === "/api/issues/open" && req.method === "GET") {
       me(req);
       return json(openIssues(db, app.ctx.now()));
@@ -178,7 +171,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       const person = me(req);
       const b = z.strictObject({ issue: z.number().int().positive().nullable() }).safeParse(await readJson(req, 1024));
       if (!b.success) return error(400, "invalid");
-      // only the owner of the session may correct its issue (one click, E13)
       const owner = db
         .query("SELECT i.person_id FROM sessions s JOIN identities i ON i.id = s.identity_id WHERE s.session_id = ?")
         .get(assign[1]!) as { person_id: number } | null;
@@ -187,7 +179,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       return json({ ok: true });
     }
 
-    // ---- own identities + install command (A4) ----
     if (p === "/api/my/identities" && req.method === "GET") {
       const person = me(req);
       return json(db.query("SELECT name, revoked, created_at FROM identities WHERE person_id = ? ORDER BY name").all(person.id));
@@ -200,7 +191,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       const name = `${person.github_login.toLowerCase()}-${b.data.suffix}`;
       const exists = db.query("SELECT person_id FROM identities WHERE name = ?").get(name) as { person_id: number } | null;
       if (exists && exists.person_id !== person.id) return error(409, "name taken");
-      // replacing cuts off a running connector, so it has to be asked for explicitly (#14)
       if (exists && b.data.replace !== true) return error(409, "identity exists: send replace=true to replace its token");
       const token = exists ? rotateIdentityToken(db, name) : createIdentity(db, person.github_login, name).token;
       return json({ identity: name, token, relay: cfg.publicUrl });
@@ -214,7 +204,6 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
 
   function finishLogin(login: string | undefined): Response {
     const person = login ? getPersonByLogin(db, login) : null;
-    // a page the person understands instead of a JSON error (#15); nothing about the account is put in the URL
     if (!person || !person.enabled) return loginRedirect("not-enabled");
     const token = createWebSession(db, person.id, app.ctx.now());
     return new Response(null, {

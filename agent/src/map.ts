@@ -142,6 +142,7 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
   switch (ev) {
     case "SessionStart": {
       const source = str(input.source);
+      // compact goes on in the same process, which still lacks a newly installed MCP server: https://github.com/Kalousu/ai-melting-pot/pull/29
       const isNewProcess = source !== "compact";
       if (isNewProcess) state.started_with_connector = true;
       push("session.started", {

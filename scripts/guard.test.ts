@@ -82,10 +82,25 @@ describe("repo guard (#17)", () => {
   });
 });
 
-describe("no comments in code (#53)", () => {
+describe("comments in code (#53)", () => {
   const lines = (content: string, path = "a.ts") => checkComments(f(path, content)).map((x) => x.line);
 
-  test("every kind of comment is found, with its line", () => {
+  test("a reason from outside with its source is allowed", () => {
+    expect(lines("// Safari fires this event twice: https://bugs.webkit.org/show_bug.cgi?id=1\nx();")).toEqual([]);
+    expect(lines("x(); // Safari fires this event twice: https://bugs.webkit.org/show_bug.cgi?id=1\r\n")).toEqual([]);
+  });
+
+  test("excuses, bare links, silenced checks and long explanations are not", () => {
+    expect(lines("// Workaround, because the API sometimes returns null")).toEqual([1]);
+    expect(lines("// Workaround for the null problem (#12)")).toEqual([1]);
+    expect(lines("// https://bugs.webkit.org/show_bug.cgi?id=1")).toEqual([1]);
+    expect(lines("// see also: https://example.org")).toEqual([1]);
+    expect(lines("// @ts-ignore wrong types upstream: https://github.com/o/r/issues/1")).toEqual([1]);
+    expect(lines("// Safari fires this event twice,\n// so it is dropped here: https://bugs.webkit.org/show_bug.cgi?id=1")).toEqual([1]);
+    expect(lines("/* Safari fires this event twice: https://bugs.webkit.org/show_bug.cgi?id=1 */")).toEqual([1]);
+  });
+
+  test("every other kind of comment is found, with its line", () => {
     expect(lines("// a\nconst x = 1; // b\n/* c\n c */\n/** d */")).toEqual([1, 2, 3, 5]);
     expect(lines("// @ts-ignore\nx();")).toEqual([1]);
     expect(lines("const p = <p>{/* a */}</p>; // b", "a.tsx")).toEqual([1, 1]);

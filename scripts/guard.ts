@@ -99,12 +99,15 @@ export function checkAuthorEmail(email: string): Finding[] {
   return /@users\.noreply\.github\.com$/i.test(email) ? [] : [{ file: "(commit author)", rule: "author-email", detail: `use your GitHub noreply address, not ${mask(email)}` }];
 }
 
-const COMMENT_FREE = /^(?!spikes\/).*\.tsx?$/;
+const COMMENTS_CHECKED = /^(?!spikes\/).*\.tsx?$/;
+const OUTSIDE_REASON_WITH_SOURCE = /^\/\/ (?!@)\S+(?: \S+){2,} https:\/\/[\w-]+(?:\.[\w-]+)+\/\S+$/;
 
 export function checkComments({ path, content }: FileInput): Finding[] {
-  if (!COMMENT_FREE.test(path)) return [];
-  const detail = "say it in a name, a type, a test or an error message; outside constraints go to docs/planung/06, history to the commit message (CLAUDE.md, Code)";
-  return findComments(content).map(({ line }) => ({ file: path, line, rule: "comment", detail }));
+  if (!COMMENTS_CHECKED.test(path)) return [];
+  const detail = 'only for a reason from outside, as one line with its source: "// <reason>: https://..."; say anything else in a name, a type, a test or an error message (CLAUDE.md, Code)';
+  return findComments(content)
+    .filter(({ start, end }) => !OUTSIDE_REASON_WITH_SOURCE.test(content.slice(start, end).trimEnd()))
+    .map(({ line }) => ({ file: path, line, rule: "comment", detail }));
 }
 
 export function checkAll(files: FileInput[]): Finding[] {

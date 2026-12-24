@@ -5,6 +5,7 @@ export function prune(db: Database, retentionDays: number, now = new Date()): { 
   const webSessions = db.query("DELETE FROM web_sessions WHERE expires_at <= ?").run(nowIso).changes;
   if (retentionDays <= 0) return { events: 0, sessions: 0, webSessions };
   const cutoff = new Date(now.getTime() - retentionDays * 86400_000).toISOString();
+  // SQLite can hand out the highest rowid again after a delete, so the newest event stays: https://www.sqlite.org/autoinc.html
   const events = db.query("DELETE FROM events WHERE ts < ? AND seq < (SELECT max(seq) FROM events)").run(cutoff).changes;
   const sessions = db.query("DELETE FROM sessions WHERE last_seen < ?").run(cutoff).changes;
   return { events, sessions, webSessions };

@@ -126,10 +126,12 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
 - Tests with bun test for relay rules (sequences, cursors, outbox, dedup).
   Before committing code: `bun test` green and `bun run typecheck` clean.
 - The event schema in shared/ is the only source for event types.
-- No comments in `.ts` and `.tsx` files (the guard refuses them; `spikes/` is exempt).
-  Put the knowledge where it is checked: a clear name, a type, a validation, a test, an
-  error message. Constraints from outside (Claude Code, Windows, GitHub) go into
-  docs/planung/06 or an ADR, history into the commit message.
+- In `.ts` and `.tsx` files a comment is only for a reason from outside that the code cannot
+  show. It is one `//` line that ends with its source (docs, bug tracker, our issue or PR):
+  `// Safari fires this event twice: https://bugs.webkit.org/...`
+  Everything else goes where it is checked: a clear name, a type, a validation, a test, an
+  error message. History goes into the commit message. The guard refuses other comments
+  (`spikes/` is exempt), but it cannot tell whether the source really backs the reason.
 - Never explain a workaround instead of fixing the cause. If the fix is not possible now,
   open an issue and name it under "Offen" in the PR.
 

@@ -24,6 +24,7 @@ export type GhIssue = {
   assignees?: GhUser[];
   updated_at: string;
   closed_at?: string | null;
+  // GitHub returns pull requests from its issue endpoints too: https://docs.github.com/en/rest/issues/issues
   pull_request?: unknown;
 };
 export type GhPull = {

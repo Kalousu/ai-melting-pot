@@ -54,3 +54,7 @@ Eine Sperre würde also keinen kritischen Abschnitt schützen. Sie wäre nur ein
 
 - Wie gut Agenten einen solchen Hinweis beachten. Aus Spike 2 ist nur bekannt, dass der Kontext vor der nächsten Aktion ankommt (ADR 0001, T2).
 - Wie oft Überschneidungen in unserem Team wirklich vorkommen.
+
+## Nachtrag (24.12.2026, ADR 0005)
+
+Zu Punkt 2: Der Hinweis kommt, wenn der Agent die Datei **liest**, nicht erst beim Ändern. Text aus einem Hook vor dem `Edit` erreicht Claude erst mit dem Ergebnis des `Edit`, also nach der Änderung.

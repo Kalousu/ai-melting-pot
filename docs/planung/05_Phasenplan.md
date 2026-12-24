@@ -29,7 +29,7 @@ Jede Phase endet mit etwas, das das Team im Dashboard sieht, und mit Abnahmekrit
 
 ## Phase 2 – Koordination (läuft seit 24.12.2026)
 
-- **Inhalt:** Hinweis auf Überschneidungen statt Sperren (ADR 0004); lokaler MCP-Server mit `publish_decision`, `ask`, `get_state`; Hook-Pull für Live-Kontext; Issue-Kontext beim Sitzungsstart (A5, max. ca. 1.000 Tokens); Lagebild regelbasiert, ohne KI.
+- **Inhalt:** Hinweis auf Überschneidungen statt Sperren (ADR 0004); lokaler MCP-Server mit `publish_decision`, `ask`, `get_state`; Hook-Pull für Live-Kontext; Issue-Kontext beim Sitzungsstart (A5, ADR 0005, max. ca. 1.000 Tokens); Lagebild regelbasiert, ohne KI.
 - **Abnahme:**
   - Zwei Agenten ändern dieselbe Datei auf verschiedenen offenen Branches → der zweite bekommt vor der Änderung einen Hinweis, das Dashboard zeigt die Überschneidung bei beiden Issues.
   - Eine Entscheidung von Agent A steht im Kontext von Agent B, bevor B seine nächste Datei ändert.

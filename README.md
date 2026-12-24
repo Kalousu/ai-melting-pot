@@ -86,6 +86,7 @@ gibt die Projektleitung frei, gesammelt statt pro Fix (`CLAUDE.md`, „Connector
 **Geteilt** wird nur für Repos, die bei `install` eingetragen wurden: Sitzung Start/Ende, welches Werkzeug lief,
 Dateipfad relativ zum Repo bzw. gekürzter Befehl ohne Secrets, gekürzte Fehlermeldungen, Issue-Nummer aus dem
 Auftrag (nur die Nummer), Branch-Name, Zusammenfassungen und Entscheidungen, die der Agent selbst meldet.
+Zusammenfassungen, Entscheidungen und woran du arbeitest, bekommen auch die Agenten der anderen als Kontext (ADR 0005).
 **Nie geteilt:** Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben, Antworten von Claude.
 
 ## Server betreiben

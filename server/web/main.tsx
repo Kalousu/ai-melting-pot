@@ -562,7 +562,7 @@ function Setup({ login }: { login: string }) {
         <h2>Was geteilt wird</h2>
         <p>
           Geteilt werden nur Sitzungen im Team-Repo: Start/Ende, welches Werkzeug lief, Dateipfad relativ zum Repo, gekürzte Fehlermeldungen (ohne Secrets),
-          Issue-Nummer aus deinem Auftrag, Branch-Name und die Zusammenfassung deines Agenten. <b>Nie</b> geteilt: Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben,
+          Issue-Nummer aus deinem Auftrag, Branch-Name sowie Zusammenfassungen und Entscheidungen deines Agenten. Diese und dein aktuelles Issue bekommen auch die Agenten der anderen. <b>Nie</b> geteilt: Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben,
           Antworten von Claude. Notbremse: <code>amp disconnect</code>.
         </p>
       </section>

@@ -71,3 +71,22 @@ Kleine Stichprobe mit einem Modell; der Probelauf muss zeigen, ob es im Alltag t
 Geprüft mit Claude Code 2.1.358 (Haiku), eine Entscheidung „Funktionsnamen auf Deutsch“ und danach der Auftrag, eine Funktion zu schreiben: Gilt sie noch, ist der Name deutsch (2 von 2). Wird sie zwischen zwei Aufträgen zurückgezogen, ist er englisch (2 von 2).
 
 **Zum Restrisiko „Kommentare von Fremden“:** Seit dem 24.12.2026 dürfen auf GitHub nur Personen mit Schreibrechten im Repo kommentieren, Issues oder PRs anlegen (Interaction Limit, Entscheidung Kevin). GitHub begrenzt das auf sechs Monate, es endet am **24.06.2027** und muss dann erneuert werden. Teammitglieder brauchen deshalb Schreibrechte im Repo.
+
+## Nachtrag (24.12.2026, #49): Fragen, Antworten und Stand auf Abruf
+
+1. **`ask`:** Der Agent fragt das Team oder eine Person. Die Frage steht im Dashboard auf der Übersicht, bis jemand antwortet oder 14 Tage vergangen sind. Eine angemeldete Person antwortet einmal, die erste Antwort gilt. Das Relay nimmt `question.answered` nicht von Connectoren an.
+2. **Weg der Antwort:** Als Kontext, wie eine Entscheidung. Sie geht an die fragende Sitzung und an spätere Sitzungen am selben Issue (30 Tage), sonst an niemanden. Sie ist als Information gekennzeichnet und erteilt keine Erlaubnis. Der Agent wartet nicht: Er macht weiter, was nicht davon abhängt, oder hört auf.
+3. **`get_state`:** Der MCP-Server fragt dafür selbst beim Relay an (`GET /api/state`, Token des Connectors, nur Lesen). Das ergänzt ADR 0002, D1: Melden läuft weiter nur über den Hook. Der Text hat dieselben Regeln wie der Kontext (nur Teammitglieder, keine zurückgezogenen oder abgelaufenen Entscheidungen) und höchstens 10.000 Zeichen.
+4. **Grenze:** Eine Sitzung, die schon aufgehört hat, wacht durch eine Antwort nicht auf. Sie bekommt sie, wenn die Person weitermacht. Wecken braucht Channel-Push (Phase 4).
+
+Geprüft mit Claude Code 2.1.358 (Haiku, ein Lauf mit Sonnet). Der Auftrag brauchte einen Feldnamen, den nur eine Kollegin kennt:
+
+| Fall | Ergebnis |
+| --- | --- |
+| Werkzeug vorhanden, keine Regel | fragt 0 von 2 Mal |
+| Mit einer Regel zu `ask` | fragt 3 von 3 Mal die richtige Person |
+| Normale Aufgabe, mit Regel | fragt 0 von 2 Mal |
+| Antwort, danach Sitzung fortgesetzt | Feldname übernommen, 2 von 2 |
+| Antwort, danach neue Sitzung am selben Issue | Feldname übernommen, 1 von 1 |
+
+`ask` wirkt also erst zusammen mit einer Regel. Sie kommt mit den Regeln aus dem Connector (#64).

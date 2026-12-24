@@ -62,9 +62,9 @@ im Dashboard unter „Agent verbinden“ denselben Namen eingeben und „Token e
 dann sofort nicht mehr; danach `amp install --new-token` und den neuen Token eingeben.
 
 `install` trägt die Hooks in `~/.claude/settings.json` ein (Benutzer-Einstellungen, nie ins Repo, E3;
-vorher wird `settings.json.amp-backup` angelegt), erlaubt dort die Werkzeuge `publish_summary` und `publish_decision`,
+vorher wird `settings.json.amp-backup` angelegt), erlaubt dort die Werkzeuge `publish_summary`, `publish_decision`, `ask` und `get_state`,
 registriert den MCP-Server `amp` im Benutzer-Scope und speichert den Token in `~/.config/amp/token` (Rechte 600).
-Der MCP-Server bietet beide Werkzeuge nur in den eingetragenen Team-Repos an; in allen anderen Projekten
+Der MCP-Server bietet diese Werkzeuge nur in den eingetragenen Team-Repos an; in allen anderen Projekten
 gibt es sie nicht. Nur die erste Installation trägt das aktuelle Repo ein; ein weiteres Team-Repo
 mit `amp install --project <remote>`. `uninstall` entfernt Hooks, Erlaubnisse und den Befehl `amp` wieder.
 
@@ -85,8 +85,8 @@ gibt die Projektleitung frei, gesammelt statt pro Fix (`CLAUDE.md`, „Connector
 
 **Geteilt** wird nur für Repos, die bei `install` eingetragen wurden: Sitzung Start/Ende, welches Werkzeug lief,
 Dateipfad relativ zum Repo bzw. gekürzter Befehl ohne Secrets, gekürzte Fehlermeldungen, Issue-Nummer aus dem
-Auftrag (nur die Nummer), Branch-Name, Zusammenfassungen und Entscheidungen, die der Agent selbst meldet.
-Zusammenfassungen, Entscheidungen, woran du arbeitest und welche Dateien du auf welchem Branch geändert hast, bekommen auch
+Auftrag (nur die Nummer), Branch-Name, Zusammenfassungen, Entscheidungen und Fragen, die der Agent selbst meldet.
+Zusammenfassungen, Entscheidungen, Fragen und Antworten, woran du arbeitest und welche Dateien du auf welchem Branch geändert hast, bekommen auch
 die Agenten der anderen als Kontext (ADR 0004, ADR 0005).
 **Nie geteilt:** Prompt-Texte, Datei-Inhalte, Werkzeug-Ausgaben, Antworten von Claude.
 

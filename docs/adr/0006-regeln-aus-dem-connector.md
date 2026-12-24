@@ -25,6 +25,8 @@ Wer das Dashboard nutzt, muss einen Block Regeln in die `CLAUDE.md` seines Repos
 4. Neue Regel zum Pushen: Wer auf einem Issue-Branch committet, pusht sofort. Sonst sehen andere nur, dass eine Datei geändert wird, aber nicht wie. Ob überhaupt committet wird, entscheiden Person und Repo.
 5. Bei Überschneidungen hält der Agent nur an, wenn die Aufgabe schon erledigt ist oder die Datei umgebaut wird. Sonst macht er weiter und nennt die Überschneidung im Bericht. Ist die andere Version nicht gepusht, hält er die Änderung klein.
 
+6. Fragen: Hängt die Aufgabe an etwas, das nur jemand aus dem Team weiß, fragt der Agent mit `ask`, statt zu raten (#49). Was die eigene Person entscheiden kann, fragt er sie selbst.
+
 ## Geprüft (24.12.2026, Claude Code 2.1.358, Haiku, Wegwerf-Repos)
 
 | Auftrag | Ohne Regeln | Regeln in der `CLAUDE.md` | Regeln aus dem Connector |
@@ -34,6 +36,8 @@ Wer das Dashboard nutzt, muss einen Block Regeln in die `CLAUDE.md` seines Repos
 | Der andere Branch ändert etwas, das nichts damit zu tun hat | – | – | 5 von 5 arbeiten weiter (davon 1 Sonnet) |
 | Die andere Version ist nicht gepusht | arbeitet weiter | – | 2 von 2 arbeiten weiter |
 | Entscheidung über ein Datenformat melden | 2 von 2 | 1 von 1 | 3 von 3 |
+| Ein Feldname, den nur eine Kollegin kennt | 0 von 2 fragt | – | 3 von 3 fragt sie (davon 1 Sonnet) |
+| Normale Aufgabe ohne offene Frage | – | – | 2 von 2 fragen nicht |
 
 Der Wortlaut wurde dabei zweimal verbessert: Zuerst hielt der Agent bei jeder nicht gepushten Änderung an, das wäre eine Sperre durch die Hintertür. Danach committete und pushte er auch ungefragt. Die Zahlen sind klein; der Probelauf muss zeigen, ob es im Alltag trägt.
 

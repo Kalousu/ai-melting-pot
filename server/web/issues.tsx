@@ -15,12 +15,13 @@ import {
   sortIssues,
   type IssueFilter,
 } from "./lib.ts";
+import { Question } from "./questions.tsx";
 import { Actor, DecisionCard, Files, isBad, LoadProblem, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle, useLive } from "./ui.tsx";
 
 type Live = { events: StoredEvent[]; tick: number };
 const unique = (xs: string[]) => [...new Set(xs)];
 
-export function Issues({ selected, names, live, badge }: { selected: number | null; names: Map<string, string>; live: Live; badge: React.ReactNode }) {
+export function Issues({ selected, me, names, live, badge }: { selected: number | null; me: string; names: Map<string, string>; live: Live; badge: React.ReactNode }) {
   const { data, error, load, refresh } = useLive<IssueRow[]>("/api/issues/open");
   const closed = useLive<ClosedIssueRow[]>("/api/issues/closed");
   const [filter, setFilter] = useState<IssueFilter>("open");
@@ -96,7 +97,7 @@ export function Issues({ selected, names, live, badge }: { selected: number | nu
           )}
         </section>
         {selected ? (
-          <Detail key={selected} n={selected} names={names} live={live} />
+          <Detail key={selected} n={selected} me={me} names={names} live={live} />
         ) : (
           <p className="empty pick">Wähle links ein Issue, um Beteiligte, Branch, PR und Verlauf zu sehen.</p>
         )}
@@ -105,7 +106,7 @@ export function Issues({ selected, names, live, badge }: { selected: number | nu
   );
 }
 
-function Detail({ n, names, live }: { n: number; names: Map<string, string>; live: Live }) {
+function Detail({ n, me, names, live }: { n: number; me: string; names: Map<string, string>; live: Live }) {
   const [tools, setTools] = useState(false);
   const { data: d, error, load, refresh } = useLive<IssueDetail>(`/api/issues/${n}${tools ? "?tools=1" : ""}`);
   const rev = useMemo(() => {
@@ -233,6 +234,15 @@ function Detail({ n, names, live }: { n: number; names: Map<string, string>; liv
           </div>
         )}
       </dl>
+
+      {d.questions.length > 0 && (
+        <section aria-label="Fragen">
+          <h3 className="caps">Fragen</h3>
+          {d.questions.map((q) => (
+            <Question key={q.id} q={q} me={me} onAnswered={load} />
+          ))}
+        </section>
+      )}
 
       {d.decisions.length > 0 && (
         <section aria-label="Entscheidungen">

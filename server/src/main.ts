@@ -33,18 +33,18 @@ if (cfg.github.token && cfg.github.repo) {
   console.log("github polling off (GITHUB_TOKEN / GITHUB_REPO not set)");
 }
 
+const REVERSE_PROXY_ONLY = "127.0.0.1";
+const ignoreBrowserMessages = () => {};
 server = Bun.serve<WsData>({
   port: cfg.port,
-  hostname: "127.0.0.1", // only reachable through the reverse proxy
+  hostname: REVERSE_PROXY_ONLY,
   fetch: (req, srv) => app.fetch(req, srv),
   websocket: {
     open(ws) {
       ws.subscribe("events");
     },
-    message() {
-      // dashboard is read-only over WebSocket in Phase 1
-    },
+    message: ignoreBrowserMessages,
   },
 });
 
-console.log(`relay listening on http://127.0.0.1:${server.port} (public ${cfg.publicUrl})`);
+console.log(`relay listening on http://${REVERSE_PROXY_ONLY}:${server.port} (public ${cfg.publicUrl})`);

@@ -5,6 +5,7 @@ import { issueEvents, projectOf, pullEvents, type GhContext, type GhIssue, type 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 const KV_SINCE = "github.poll.since";
+const WATERMARK_OVERLAP_MS = 60_000;
 
 export async function pollOnce(app: App, opts: { token: string; repo: string; fetch?: Fetch; api?: string; maxPages?: number }): Promise<{ issues: number; pulls: number; stored: number }> {
   const f = opts.fetch ?? ((u, i) => fetch(u, i));
@@ -57,7 +58,7 @@ export async function pollOnce(app: App, opts: { token: string; repo: string; fe
   }
 
   // watermark with overlap so nothing between "list" and "now" is lost
-  const next = new Date(started.getTime() - 60_000).toISOString();
+  const next = new Date(started.getTime() - WATERMARK_OVERLAP_MS).toISOString();
   db.query("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(KV_SINCE, next);
   return { issues, pulls, stored };
 }

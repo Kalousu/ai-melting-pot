@@ -26,11 +26,14 @@ import { Actor, api, AssignIssue, clock, DecisionCard, Icon, isBad, IssueLink, s
 
 type Me = { person: string; name: string; last_visit_seq: number; head_seq: number };
 
+const FEED_PAGE = 1000;
+const EARLIER_EVENTS_FOR_LOG = 1500;
+
 /** Reads the feed after `after`, at most 20 pages (= MAX_EVENTS); `next_after` is the last seq read. */
 async function loadFeed(after: number): Promise<{ events: StoredEvent[]; next_after: number }> {
   const events: StoredEvent[] = [];
-  for (let i = 0; i < 20; i++) {
-    const page = await api<{ events: StoredEvent[]; next_after: number; has_more: boolean }>(`/api/feed?after=${after}&limit=1000`);
+  for (let i = 0; i < MAX_EVENTS / FEED_PAGE; i++) {
+    const page = await api<{ events: StoredEvent[]; next_after: number; has_more: boolean }>(`/api/feed?after=${after}&limit=${FEED_PAGE}`);
     events.push(...page.events);
     after = page.next_after;
     if (!page.has_more) break;
@@ -84,7 +87,7 @@ function App() {
   const [skipped, setSkipped] = useState(false);
   const presenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // highest seq known to be loaded without gaps; catch-up after a reconnect starts here (#10)
-  const cursor = useRef(0);
+  const gaplessUpTo = useRef(0);
 
   const loadPresence = useCallback(() => {
     api<PresenceRow[]>("/api/presence").then(setPresence).catch(() => {});
@@ -98,9 +101,9 @@ function App() {
       // presence and issue titles are optional: without them the rest still works (presence reloads on events)
       const [p, i] = await Promise.all([api<PresenceRow[]>("/api/presence").catch(() => []), api<Issue[]>("/api/issues").catch(() => [])]);
       // since the last visit, plus ~1500 earlier events for the log; never more than MAX_EVENTS, newest first (#11)
-      const start = feedStart(Math.max(0, Math.min(m.last_visit_seq, m.head_seq - 1500)), m.head_seq);
+      const start = feedStart(Math.max(0, Math.min(m.last_visit_seq, m.head_seq - EARLIER_EVENTS_FOR_LOG)), m.head_seq);
       const feed = await loadFeed(start.after);
-      cursor.current = feed.next_after;
+      gaplessUpTo.current = feed.next_after;
       setPresence(p);
       setIssues(i);
       setEvents(feed.events);
@@ -126,13 +129,13 @@ function App() {
     const connect = () => {
       const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
       ws = socket;
-      let synced = false;
+      let caughtUp = false;
       socket.onopen = async () => {
         try {
           // subscribed before these requests, so live events cover everything after them
           const { head_seq } = await api<Me>("/api/me");
           // after a very long time offline, jump to the newest MAX_EVENTS instead of loading the old gap first (#11)
-          const start = feedStart(cursor.current, head_seq);
+          const start = feedStart(gaplessUpTo.current, head_seq);
           const feed = await loadFeed(start.after);
           if (stop || ws !== socket) return;
           setEvents((prev) =>
@@ -141,8 +144,8 @@ function App() {
               : mergeEvents(prev, feed.events, MAX_EVENTS),
           );
           if (start.skipped) setSkipped(true);
-          cursor.current = start.skipped ? feed.next_after : Math.max(cursor.current, feed.next_after);
-          synced = true;
+          gaplessUpTo.current = start.skipped ? feed.next_after : Math.max(gaplessUpTo.current, feed.next_after);
+          caughtUp = true;
           retry = 1000;
           setLive(true);
           loadPresence();
@@ -164,7 +167,7 @@ function App() {
         if (msg.kind !== "event") return;
         setEvents((prev) => mergeEvents(prev, [msg.event], MAX_EVENTS));
         // before the catch-up finished, the gap below this event may still be open
-        if (synced) cursor.current = Math.max(cursor.current, msg.event.seq);
+        if (caughtUp) gaplessUpTo.current = Math.max(gaplessUpTo.current, msg.event.seq);
         if (presenceTimer.current) clearTimeout(presenceTimer.current);
         presenceTimer.current = setTimeout(loadPresence, 500);
       };

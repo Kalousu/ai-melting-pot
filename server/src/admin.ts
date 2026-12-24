@@ -17,7 +17,13 @@ mkdirSync(dirname(cfg.dbPath), { recursive: true });
 const db = openDb(cfg.dbPath);
 
 function usage(): never {
-  console.error("usage: admin.ts add-person|disable-person|create-identity|rotate-token|revoke|list …");
+  console.error(`usage: bun server/src/admin.ts <command>
+  add-person <github-login> <name>
+  disable-person <github-login>
+  create-identity <github-login> <identity-name>   prints the token once
+  rotate-token <identity-name>                     prints the new token once
+  revoke <identity-name>
+  list`);
   process.exit(2);
 }
 

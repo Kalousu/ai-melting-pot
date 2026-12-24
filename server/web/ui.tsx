@@ -125,14 +125,15 @@ export function useLive<T>(path: string) {
 
   const load = useCallback(() => {
     const id = ++current.current;
+    const isOutdated = () => id !== current.current;
     api<T>(path)
       .then((d) => {
-        if (id !== current.current) return; // a newer request is on its way
+        if (isOutdated()) return;
         setData(d);
         setError(null);
       })
       .catch((e: Error) => {
-        if (id !== current.current) return;
+        if (isOutdated()) return;
         if (e.message.startsWith("unknown ")) setError("unknown");
         else setError(e.message === "401" ? "Du bist nicht mehr angemeldet. Bitte lade die Seite neu." : loadErrorText(e));
       });

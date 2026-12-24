@@ -18,6 +18,22 @@ Quelle: https://code.claude.com/docs/en/hooks
 - **Geprüft am 24.12.2026 (Claude Code 2.1.358, Haiku, #46):** MCP-Werkzeuge werden erst bei Bedarf geladen, der Agent kennt ihre Beschreibung vorher nicht. `publish_decision` rief er deshalb von sich aus nicht auf (0 von 1). Mit einem Satz in der Begründung des Stop-Hooks: 2 von 2, am Ende des Laufs. Mit einer Regel in der `CLAUDE.md`: 2 von 2, direkt nach der Entscheidung. Reine Tippfehler-Aufträge meldeten nie eine Entscheidung (0 von 3). Kleine Stichprobe.
 - **Nicht geprüft:** genaues Verhalten des Terminals, während ein `PermissionRequest`-Hook lange wartet; interaktive Abbrüche (`is_interrupt`); `async: true` im echten Lauf.
 
+## Eigenheiten, auf die der Code Rücksicht nimmt
+
+Der Code enthält keine Kommentare. Äußere Zwänge, die man ihm nicht ansieht, stehen hier; wo es geht, sichert ein Test sie ab.
+
+| Eigenheit | Wo im Code | Test |
+| --- | --- | --- |
+| Git unter Windows legt mit `checkout-index --prefix` keine Ordner an, wenn der Pfad Backslashes enthält (#6) | `agent/src/build.ts`, `forwardSlashes` | nur unter Windows wirksam |
+| Unter Windows kann `HOME` auf einen anderen Ordner zeigen als das Benutzerverzeichnis (#6) | `agent/src/hook.ts`, `userHome` | – |
+| Windows-Pfade kommen in vielen Schreibweisen vor: `C:\x`, `C:/x`, `/c/x` (Git Bash), `/mnt/c/x` (WSL), Kurzname (`LONGNA~1`), Claudes Projektordner. Jede kann den Benutzernamen enthalten (#6) | `agent/src/map.ts`, `windowsPathPattern` | ja, läuft auch unter Linux |
+| Claude Code startet MCP-Server im Ordner der Sitzung und setzt `CLAUDE_PROJECT_DIR` (geprüft mit 2.1.346) | `agent/src/mcp.ts`, `teamToolsOffered` | – |
+| `SessionStart` mit `compact` läuft im selben Prozess weiter; ein neuer MCP-Server ist dann noch nicht geladen (#3) | `agent/src/map.ts`, `isNewProcess` | ja |
+| Fehlertexte von `Bash` beginnen mit „Exit code 1“, die Aussage steht in der zweiten Zeile | `server/web/lib.ts`, `firstTellingLine` | ja |
+| SQLite wählt ohne `CROSS JOIN` eine Reihenfolge, die alle Ereignisse durchläuft | `server/src/views.ts`, `ISSUE_SCOPE` | ja (Abfrageplan) |
+| SQLite vergibt die höchste `seq` erneut, wenn die letzte Zeile gelöscht wird; das neueste Ereignis bleibt deshalb immer erhalten (ADR 0001, V5) | `server/src/maintenance.ts`, `prune` | ja |
+| Die Issue-Abfrage von GitHub liefert auch PRs; `updated_at` ändert sich auch durch spätere Kommentare | `server/src/github/`, `closedIssues` | ja |
+
 ## Channels (Research Preview)
 Quellen: https://code.claude.com/docs/en/channels · https://code.claude.com/docs/en/channels-reference
 

@@ -27,6 +27,8 @@ export type StaticAssets = { html: string; js: string; css: string; fonts?: Reco
 
 const OAUTH_STATE_COOKIE = "amp_oauth_state";
 
+const IDENTITY_ONLY = "";
+
 export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAssets, opts: { fetch?: Fetch } = {}) {
   const db = app.ctx.db;
   const f = opts.fetch ?? ((u, i) => fetch(u, i));
@@ -73,7 +75,7 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       u.searchParams.set("client_id", cfg.github.clientId);
       u.searchParams.set("redirect_uri", `${cfg.publicUrl}/auth/github/callback`);
       u.searchParams.set("state", state);
-      u.searchParams.set("scope", ""); // identity only, no repo access
+      u.searchParams.set("scope", IDENTITY_ONLY);
       u.searchParams.set("allow_signup", "false");
       return new Response(null, { status: 302, headers: { location: u.toString(), "set-cookie": cookie(OAUTH_STATE_COOKIE, state, 600) } });
     }

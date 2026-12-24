@@ -12,7 +12,10 @@ import { z } from "zod";
 export type WsData = { person: string; personId: number };
 
 /** A route returns a Response, undefined (not mine) or null (handled WebSocket upgrade). */
-export type Route = (req: Request, url: URL, server: Server<WsData> | null) => Promise<Response | undefined | null> | Response | undefined | null;
+type NotMine = undefined;
+type UpgradedToWebSocket = null;
+type RouteResult = Response | NotMine | UpgradedToWebSocket;
+export type Route = (req: Request, url: URL, server: Server<WsData> | null) => Promise<RouteResult> | RouteResult;
 
 export type AppContext = {
   db: Database;
@@ -43,11 +46,12 @@ function ingest(ctx: AppContext, identity: Identity | null, drafts: Parameters<t
   return res;
 }
 
+const REQUESTS_PER_MINUTE = 1200;
 const CursorBodySchema = z.strictObject({ seq: z.number().int().nonnegative() });
 
 export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: StoredEvent[]) => void }): App {
   const ctx: AppContext = { db: opts.db, now: opts.now ?? (() => new Date()), publish: opts.publish ?? (() => {}) };
-  const limiter = new RateLimiter(1200, 60_000); // per identity / client IP per minute
+  const limiter = new RateLimiter(REQUESTS_PER_MINUTE, 60_000);
   const routes: Route[] = [];
 
   const requireIdentity = (req: Request): Identity => {
@@ -110,7 +114,8 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
       try {
         for (const r of routes) {
           const res = await r(req, url, server);
-          if (res === null) return undefined; // upgraded to WebSocket
+          const upgradedToWebSocket = res === null;
+          if (upgradedToWebSocket) return undefined;
           if (res !== undefined) return withHeaders(res);
         }
         return withHeaders(error(404, "not found"));

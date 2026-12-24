@@ -17,10 +17,10 @@ export function enqueue(events: ClientEvent[]): void {
   if (readdirSync(dir).length > MAX_OUTBOX_FILES) return; // drop newest rather than grow without bound
   for (const [i, e] of events.entries()) {
     // sortable name: timestamp + position in this call keeps the original order on flush
-    const name = `${Date.parse(e.ts).toString().padStart(14, "0")}-${String(i).padStart(4, "0")}-${e.id}.json`;
-    const tmp = join(dir, `.${name}.tmp`);
+    const sortableName = `${Date.parse(e.ts).toString().padStart(14, "0")}-${String(i).padStart(4, "0")}-${e.id}.json`;
+    const tmp = join(dir, `.${sortableName}.tmp`);
     writeFileSync(tmp, JSON.stringify(e), { mode: 0o600 });
-    renameSync(tmp, join(dir, name));
+    renameSync(tmp, join(dir, sortableName));
   }
 }
 
@@ -77,10 +77,10 @@ export async function flush(relayUrl: string, token: string, budgetMs = 300): Pr
       // The batch contains something the relay can never accept (e.g. schema drift).
       // Send one by one so a single bad event cannot block the whole outbox.
       for (const e of events) {
-        const ok = await sendSingle(relayUrl, token, e, deadline);
-        if (ok === null) return { sent, rejected, remaining: pending().length, error: "isolating bad event" };
+        const outcome = await sendSingle(relayUrl, token, e, deadline);
+        if (outcome === "retry later") return { sent, rejected, remaining: pending().length, error: "isolating bad event" };
         rmSync(join(dir, byId.get(e.id)!), { force: true });
-        if (ok) sent++;
+        if (outcome === "stored") sent++;
         else rejected++;
       }
       continue;
@@ -102,10 +102,11 @@ export async function flush(relayUrl: string, token: string, budgetMs = 300): Pr
   }
 }
 
-/** true = stored, false = permanently rejected, null = try again later. */
-async function sendSingle(relayUrl: string, token: string, e: ClientEvent, deadline: number): Promise<boolean | null> {
+type SingleOutcome = "stored" | "rejected for good" | "retry later";
+
+async function sendSingle(relayUrl: string, token: string, e: ClientEvent, deadline: number): Promise<SingleOutcome> {
   const left = deadline - Date.now();
-  if (left <= 0) return null;
+  if (left <= 0) return "retry later";
   try {
     const res = await fetch(new URL("/api/events", relayUrl), {
       method: "POST",
@@ -113,13 +114,13 @@ async function sendSingle(relayUrl: string, token: string, e: ClientEvent, deadl
       body: JSON.stringify({ events: [e] }),
       signal: AbortSignal.timeout(Math.max(50, left)),
     });
-    if (res.status === 400) return false;
-    if (!res.ok) return null;
+    if (res.status === 400) return "rejected for good";
+    if (!res.ok) return "retry later";
     const body = PostEventsResponseSchema.safeParse(await res.json());
-    if (!body.success) return null;
-    return body.data.stored.length > 0;
+    if (!body.success) return "retry later";
+    return body.data.stored.length > 0 ? "stored" : "rejected for good";
   } catch {
-    return null;
+    return "retry later";
   }
 }
 
@@ -152,6 +153,8 @@ export function spawnBackgroundFlush(): boolean {
   }
 }
 
+const removeStaleLock = () => rmSync(lockPath(), { force: true });
+
 function takeLock(): boolean {
   mkdirSync(paths.outbox(), { recursive: true, mode: 0o700 });
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -160,7 +163,7 @@ function takeLock(): boolean {
       return true;
     } catch {
       if (backgroundFlushRunning()) return false;
-      rmSync(lockPath(), { force: true }); // stale lock of a crashed flusher
+      removeStaleLock();
     }
   }
   return false;

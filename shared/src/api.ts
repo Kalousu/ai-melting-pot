@@ -2,6 +2,9 @@
 import { z } from "zod";
 import { ClientEventSchema, type StoredEvent } from "./events.ts";
 
+export type IsoTime = string;
+export type GithubLogin = string;
+
 export const MAX_BATCH = 100;
 
 /** POST /api/events – connector → relay (bearer token = identity). */
@@ -43,7 +46,7 @@ export type DashboardServerMessage =
 export type AgentStatus = "running" | "idle" | "needs_help";
 
 export type PresenceRow = {
-  person: string; // github login
+  person: GithubLogin;
   name: string;
   agents: {
     identity: string;
@@ -52,10 +55,10 @@ export type PresenceRow = {
     issue_source: IssueSource | null;
     branch: string | null;
     status: AgentStatus;
-    since: string; // ISO
-    last_seen: string; // ISO
+    since: IsoTime;
+    last_seen: IsoTime;
   }[];
-  human_activity: { issue: number | null; kind: string; ts: string } | null;
+  human_activity: { issue: number | null; kind: string; ts: IsoTime } | null;
 };
 
 export type IssueSource = "prompt" | "branch" | "pr" | "manual";
@@ -68,7 +71,7 @@ export const STALE_AFTER_MS = 3 * 86400_000;
 export type SessionInfo = {
   session_id: string;
   identity: string;
-  person: string; // github login
+  person: GithubLogin;
   name: string;
   project: string;
   issue: number | null;
@@ -76,20 +79,20 @@ export type SessionInfo = {
   branch: string | null;
   /** inactive: ended, or not seen for so long that presence no longer shows it */
   status: AgentStatus | "inactive";
-  since: string; // ISO
-  last_seen: string; // ISO
+  since: IsoTime;
+  last_seen: IsoTime;
 };
 
-export type PullInfo = { number: number; title: string; branch: string; state: "open" | "closed" | "merged"; draft: boolean; updated_at: string };
+export type PullInfo = { number: number; title: string; branch: string; state: "open" | "closed" | "merged"; draft: boolean; updated_at: IsoTime };
 
 /** GET /api/issues/open */
 export type IssueRow = {
   project: string;
   number: number;
   title: string;
-  assignees: string[]; // github logins
-  last_activity: string; // ISO; GitHub or agents, whichever is newer
-  pushed_at: string | null; // last push within STALE_AFTER_MS
+  assignees: GithubLogin[];
+  last_activity: IsoTime;
+  pushed_at: IsoTime | null;
   agents: Pick<SessionInfo, "session_id" | "identity" | "person" | "name" | "status">[]; // active only
   pull: PullInfo | null; // newest open PR
 };
@@ -99,7 +102,7 @@ export const CLOSED_WINDOW_MS = 14 * 86400_000;
 
 /** GET /api/issues/closed – closed within CLOSED_WINDOW_MS, newest first */
 export type ClosedIssueRow = Pick<IssueRow, "project" | "number" | "title" | "assignees"> & {
-  closed_at: string; // ISO
+  closed_at: IsoTime;
   pull: PullInfo | null; // newest merged PR
 };
 
@@ -114,8 +117,8 @@ export type IssueDetail = ToolStats &
   Timeline & {
     number: number;
     /** null: agents work on this number, but GitHub has no such issue (e.g. it is a PR number) */
-    issue: { project: string; title: string; state: "open" | "closed"; assignees: string[] } | null;
-    last_activity: string | null;
+    issue: { project: string; title: string; state: "open" | "closed"; assignees: GithubLogin[] } | null;
+    last_activity: IsoTime | null;
     sessions: SessionInfo[]; // newest first
     pulls: PullInfo[]; // newest first
     decisions: Decision[]; // newest first

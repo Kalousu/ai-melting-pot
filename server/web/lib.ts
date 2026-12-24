@@ -87,9 +87,10 @@ export function attention(presence: PresenceRow[], events: StoredEvent[]): Atten
 }
 
 /** First line that says something: Bash errors start with "Exit code 1". */
-function errorLine(error: string): string {
+function firstTellingLine(error: string): string {
   const lines = error.split("\n").filter((l) => l.trim());
-  return (/^Exit code \d+$/.test(lines[0] ?? "") ? lines[1] : undefined) ?? lines[0] ?? "";
+  const startsWithBareExitCode = /^Exit code \d+$/.test(lines[0] ?? "");
+  return (startsWithBareExitCode ? lines[1] : undefined) ?? lines[0] ?? "";
 }
 
 export function describe(e: StoredEvent): string {
@@ -105,7 +106,7 @@ export function describe(e: StoredEvent): string {
     case "tool.succeeded":
       return `${e.payload.tool}${e.payload.target ? ` ${e.payload.target}` : ""}`;
     case "tool.failed":
-      return `Fehler bei ${e.payload.tool}: ${errorLine(e.payload.error)}`;
+      return `Fehler bei ${e.payload.tool}: ${firstTellingLine(e.payload.error)}`;
     case "summary.published":
       return `Zusammenfassung: ${e.payload.done}`;
     case "decision.published":
@@ -141,8 +142,9 @@ export function mergeEvents(prev: StoredEvent[], incoming: StoredEvent[], max = 
   if (!incoming.length) return prev;
   const last = prev.at(-1)?.seq ?? 0;
   let merged: StoredEvent[];
-  if (incoming.every((e, i) => e.seq > (i ? incoming[i - 1]!.seq : last))) {
-    merged = prev.concat(incoming); // common case: newer events in order
+  const onlyNewerInOrder = incoming.every((e, i) => e.seq > (i ? incoming[i - 1]!.seq : last));
+  if (onlyNewerInOrder) {
+    merged = prev.concat(incoming);
   } else {
     const bySeq = new Map(prev.map((e) => [e.seq, e]));
     for (const e of incoming) bySeq.set(e.seq, e);

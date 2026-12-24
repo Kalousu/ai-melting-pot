@@ -20,6 +20,8 @@ const SHARED = `What is shared with the relay (only for repos listed under "proj
   - what your agent writes with publish_summary (run summary) and publish_decision (decision and reason)
 Never shared: prompt texts, file contents, tool outputs, Claude's answers, anything outside the listed repos.`;
 
+const RUNS_UNTIL_STDIO_CLOSES = -1;
+
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : undefined;
@@ -52,7 +54,7 @@ async function main(): Promise<number> {
     }
     case "mcp":
       await runMcp();
-      return -1; // keep the process alive; the stdio transport ends it
+      return RUNS_UNTIL_STDIO_CLOSES;
     case "install":
       return await installCommand();
     case "uninstall":
@@ -127,10 +129,10 @@ async function installCommand(): Promise<number> {
     console.error(INSTALL_USAGE);
     return 2;
   }
-  // Only the first install takes the current repo implicitly; later ones never add a repo by accident.
   const here = repoInfo(process.cwd())?.project;
-  const project = arg("project") ?? (cfg?.projects.length ? undefined : here);
-  if (!project && !cfg?.projects.length) {
+  const isFirstInstall = !cfg?.projects.length;
+  const project = arg("project") ?? (isFirstInstall ? here : undefined);
+  if (!project && isFirstInstall) {
     console.error("run the first install inside the team repo (needs a git remote 'origin') or pass --project");
     return 2;
   }
@@ -193,4 +195,4 @@ async function chooseRelease(source: string | undefined): Promise<Release> {
 }
 
 const code = await main();
-if (code >= 0) process.exit(code);
+if (code !== RUNS_UNTIL_STDIO_CLOSES) process.exit(code);

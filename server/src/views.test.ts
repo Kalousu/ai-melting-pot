@@ -5,7 +5,7 @@ import { createApp } from "./app.ts";
 import { openDb } from "./db.ts";
 import { issueEvents, pullEvents, pushEvent, type Mapped } from "./github/map.ts";
 import { assignIssueManually } from "./rules/issue-mapping.ts";
-import { closedIssues, issueDetail, openIssues, sessionDetail } from "./views.ts";
+import { ISSUE_SCOPE, closedIssues, issueDetail, openIssues, sessionDetail } from "./views.ts";
 
 const NOW = new Date("2026-12-12T12:00:00.000Z");
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -86,6 +86,14 @@ describe("open issues (#33)", () => {
     expect(rows.get(60)).toMatchObject({ last_activity: ago(90), pushed_at: ago(120), pull: { number: 70, state: "open", draft: true } });
   });
 
+  test("an older event that arrives late does not hide newer activity", () => {
+    const s = setup();
+    s.issue(42, "Login", 5 * DAY);
+    s.push("42-login", 10);
+    s.push("42-login-old", 300);
+    expect(openIssues(s.db, NOW)[0]).toMatchObject({ last_activity: ago(10) });
+  });
+
   test("a PR closed without merging is no open PR; ended or silent sessions are not active", () => {
     const s = setup();
     s.issue(42, "Login", 10 * DAY);
@@ -159,6 +167,13 @@ describe("issue detail (#33)", () => {
     s.send(s.katrin, start("a", 60, "main"), summary("a", 40, 42), summary("a", 5, 51));
     expect(issueDetail(s.db, 42, false, NOW)).toMatchObject({ sessions: [], events: [{ type: "summary.published" }], last_activity: ago(40) });
     expect(issueDetail(s.db, 51, false, NOW)!.events.map((e) => e.ts)).toEqual([ago(5), ago(60)]);
+  });
+
+  test("one issue is found through indexes, never by walking all events", () => {
+    const steps = setup().db.query(`EXPLAIN QUERY PLAN ${ISSUE_SCOPE} SELECT * FROM scope`).all({ n: 42, project }) as { detail: string }[];
+    const plan = steps.map((s) => s.detail);
+    expect(plan).toContainEqual(expect.stringMatching(/^SEARCH e USING COVERING INDEX events_session/));
+    expect(plan.filter((d) => /^SCAN (e|events)\b/.test(d))).toEqual([]);
   });
 
   test("a PR that closes several issues shows up in each of them", () => {

@@ -17,6 +17,8 @@ export const LIMITS = {
 const shortText = z.string().max(LIMITS.shortText);
 const longText = z.string().max(LIMITS.longText);
 const repoPath = z.string().min(1).max(LIMITS.path);
+const repoPathOrShortCommand = z.string().max(LIMITS.path);
+const sanitizedError = z.string().max(LIMITS.error);
 const issueNumber = z.number().int().positive();
 const githubLogin = z.string().regex(/^[A-Za-z0-9-]{1,39}$/);
 const branchName = z.string().min(1).max(LIMITS.shortText);
@@ -41,21 +43,21 @@ export const payloadSchemas = {
     tool: shortText,
     tool_use_id: shortText,
     agent_id: shortText.optional(),
-    target: z.string().max(LIMITS.path).optional(), // repo-relative path or redacted, truncated command
+    target: repoPathOrShortCommand.optional(),
   }),
   "tool.succeeded": z.strictObject({
     tool: shortText,
     tool_use_id: shortText,
     agent_id: shortText.optional(),
-    target: z.string().max(LIMITS.path).optional(),
+    target: repoPathOrShortCommand.optional(),
     duration_ms: z.number().int().nonnegative().optional(),
   }),
   "tool.failed": z.strictObject({
     tool: shortText,
     tool_use_id: shortText,
     agent_id: shortText.optional(),
-    target: z.string().max(LIMITS.path).optional(),
-    error: z.string().max(LIMITS.error), // truncated + redacted
+    target: repoPathOrShortCommand.optional(),
+    error: sanitizedError,
     error_signature: shortText, // normalized, used for "same error n×" thresholds
     is_interrupt: z.boolean().optional(),
     duration_ms: z.number().int().nonnegative().optional(),

@@ -18,6 +18,7 @@ function git(repo: string, args: string[], env: Record<string, string> = {}): st
   return p.stdout.toString();
 }
 
+const forwardSlashes = (path: string) => path.replaceAll(sep, "/");
 export const releaseFile = (version: string) => join(paths.versions(), version, "amp.js");
 
 /** Release versions tagged in the clone, newest first. */
@@ -49,8 +50,7 @@ export async function buildRelease(o: { repo: string; version?: string; deps?: s
     const files = git(o.repo, ["ls-tree", "-r", "--name-only", tag, "--", "agent/src", "shared/src", "shared/package.json"])
       .split("\n")
       .filter(Boolean);
-    const prefix = src.replaceAll(sep, "/"); // git on Windows cannot create folders below a prefix with backslashes (#6)
-    git(o.repo, ["checkout-index", "-f", `--prefix=${prefix}`, "--", ...files], env);
+    git(o.repo, ["checkout-index", "-f", `--prefix=${forwardSlashes(src)}`, "--", ...files], env);
     await bundle(join(src, "agent", "src", "cli.ts"), version, file, [releaseDeps(src, o.deps ?? o.repo)]);
   } finally {
     rmSync(tmp, { recursive: true, force: true });

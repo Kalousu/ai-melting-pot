@@ -21,7 +21,8 @@ export function scanTranscript(
   }
   try {
     const size = fstatSync(fd).size;
-    if (offset > size) offset = 0; // transcript was rewritten
+    const wasRewritten = offset > size;
+    if (wasRewritten) offset = 0;
     const len = Math.min(size - offset, MAX_CHUNK);
     if (len <= 0) return { failures: [], offset };
     const buf = Buffer.alloc(len);
@@ -32,7 +33,8 @@ export function scanTranscript(
     const failures: TranscriptFailure[] = [];
 
     for (const line of text.split("\n")) {
-      if (!line.includes('"tool_')) continue; // cheap pre-filter
+      const mayHoldToolBlock = line.includes('"tool_');
+      if (!mayHoldToolBlock) continue;
       let d: { type?: string; message?: { content?: unknown } };
       try {
         d = JSON.parse(line);

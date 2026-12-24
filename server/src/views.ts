@@ -22,6 +22,7 @@ const MAX_TIMELINE = 200;
 const MAX_FILES = 50;
 const MAX_SESSIONS = 20;
 const MAX_DECISIONS = 20;
+const LATE_ARRIVALS_COVERED = 50;
 
 type SessionRow = Omit<SessionInfo, "status"> & { status: string; needs_help: number };
 const SESSION_SELECT = `
@@ -36,7 +37,7 @@ const PULL_SELECT = "SELECT number, title, branch, state, draft, linked_issues, 
 const toPull = ({ linked_issues: _, draft, ...r }: PullRow): PullInfo => ({ ...r, draft: draft === 1 });
 
 /** Latest of several ISO timestamps (with or without milliseconds). */
-function latest(...ts: (string | null | undefined)[]): string | null {
+function latestTimestamp(...ts: (string | null | undefined)[]): string | null {
   const ms = ts.filter((t): t is string => !!t).map((t) => Date.parse(t));
   return ms.length ? new Date(Math.max(...ms)).toISOString() : null;
 }
@@ -93,7 +94,7 @@ export function openIssues(db: Database, now = new Date()): IssueRow[] {
   const lastEvent = db.query(
     `SELECT max(ts) AS ts FROM (
        SELECT e.ts FROM events e LEFT JOIN sessions s ON s.session_id = e.session_id
-       WHERE e.issue = $n AND e.project = $project AND ${EFFECTIVE_ISSUE} = $n ORDER BY e.seq DESC LIMIT 50)`,
+       WHERE e.issue = $n AND e.project = $project AND ${EFFECTIVE_ISSUE} = $n ORDER BY e.seq DESC LIMIT ${LATE_ARRIVALS_COVERED})`,
   );
   return issues.map((i) => {
     const k = key(i.project, i.number);
@@ -104,7 +105,7 @@ export function openIssues(db: Database, now = new Date()): IssueRow[] {
       number: i.number,
       title: i.title,
       assignees: JSON.parse(i.assignees) as string[],
-      last_activity: latest(i.updated_at, event.ts, seen.get(k), pull?.updated_at)!,
+      last_activity: latestTimestamp(i.updated_at, event.ts, seen.get(k), pull?.updated_at)!,
       pushed_at: pushed.get(k) ?? null,
       agents: agents.get(k) ?? [],
       pull,
@@ -168,7 +169,7 @@ function decisions(db: Database, from: string, params: Params): Decision[] {
  * Events of one issue: own number, sessions on this issue, and PRs that link it next to others.
  * CROSS JOIN fixes the join order: small side first. Left to the planner, both joins walk all events.
  */
-const ISSUE_SCOPE = `
+export const ISSUE_SCOPE = `
   WITH hits(seq) AS (
     SELECT seq FROM events WHERE issue = $n
     UNION SELECT e.seq FROM sessions s CROSS JOIN events e ON e.session_id = s.session_id WHERE s.issue = $n
@@ -206,7 +207,7 @@ export function issueDetail(db: Database, number: number, withTools: boolean, no
   return {
     number,
     issue: row && { project: row.project, title: row.title, state: row.state, assignees: JSON.parse(row.assignees) as string[] },
-    last_activity: latest(row?.updated_at, sessions[0]?.last_seen, pulls[0]?.updated_at, newest),
+    last_activity: latestTimestamp(row?.updated_at, sessions[0]?.last_seen, pulls[0]?.updated_at, newest),
     sessions,
     pulls,
     decisions: decisions(db, ISSUE_SCOPE, params),

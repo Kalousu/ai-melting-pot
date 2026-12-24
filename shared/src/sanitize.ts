@@ -1,30 +1,30 @@
 // Helpers shared by connector and relay: secret redaction, truncation, error signatures,
 // issue-number detection (E13) and project normalization. Pure functions, no I/O.
 
-const SECRET_PATTERNS: RegExp[] = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, // GitHub tokens
-  /\bsk-(?:ant-)?[A-Za-z0-9_-]{16,}\b/g, // Anthropic / OpenAI style keys
-  /\bAKIA[0-9A-Z]{16}\b/g, // AWS access key id
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g, // Slack
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, // JWT
-  /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{12,}/gi, // auth headers
-  /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:[^\s@/]+@/gi, // credentials in URLs
-  /\b([A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key)[A-Za-z0-9_]*)\s*[=:]\s*("[^"]*"|'[^']*'|\S+)/gi,
-  /\b[A-Fa-f0-9]{40,}\b/g, // long hex strings (keys, hashes)
-  /\b[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/=])/g, // long base64 blobs
-];
+const SECRET_PATTERNS = {
+  privateKeyBlock: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  githubToken: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, // GitHub tokens
+  anthropicOrOpenAiKey: /\bsk-(?:ant-)?[A-Za-z0-9_-]{16,}\b/g, // Anthropic / OpenAI style keys
+  awsAccessKeyId: /\bAKIA[0-9A-Z]{16}\b/g, // AWS access key id
+  slackToken: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g, // Slack
+  jwt: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, // JWT
+  authHeader: /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{12,}/gi, // auth headers
+  urlCredentials: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:[^\s@/]+@/gi, // credentials in URLs
+  namedValue: /\b([A-Za-z0-9_]*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key)[A-Za-z0-9_]*)\s*[=:]\s*("[^"]*"|'[^']*'|\S+)/gi,
+  longHex: /\b[A-Fa-f0-9]{40,}\b/g, // long hex strings (keys, hashes)
+  longBase64: /\b[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/=])/g, // long base64 blobs
+};
 
 export const REDACTED = "[REDACTED]";
 
 /** Replace anything that looks like a secret. Errs on the side of redacting too much. */
 export function redactSecrets(text: string): string {
   let out = text;
-  for (const re of SECRET_PATTERNS) {
-    out = out.replace(re, (match, name?: string) =>
-      // keep the variable name for key=value matches so errors stay readable
-      typeof name === "string" && match.startsWith(name) ? `${name}=${REDACTED}` : REDACTED,
-    );
+  for (const re of Object.values(SECRET_PATTERNS)) {
+    out = out.replace(re, (match, name?: string) => {
+      const isNamedValue = typeof name === "string" && match.startsWith(name);
+      return isNamedValue ? `${name}=${REDACTED}` : REDACTED;
+    });
   }
   return out;
 }

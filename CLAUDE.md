@@ -26,14 +26,16 @@ Read other files in docs/planung/ and docs/adr/ when needed.
 08_Verlauf_und_verworfene_Ideen.md is background only: never reintroduce
 rejected ideas unless a project lead asks.
 
-## Current phase: Phase 1 (foundation, presence, issues)
-- Built: steps 1–7 (spike 2, shared/, server/, agent/, GitHub, summary and
-  thresholds, dashboard). Relay is live. Details: docs/adr/0002.
-- All issues before the team trial are done; the connector is checked on Linux and Windows.
-- Next: trial with 2–3 people, all 8 for the measurement period, evaluation.
-- Do not build Phase 2+ features (claims, publish_decision, ask, get_state,
-  live context, approvals, pause) until a project lead starts Phase 2 after the
-  Phase 1 measurement. Phase 1 acceptance criteria: 05_Phasenplan.md.
+## Current phase: Phase 2 (coordination), started 24.12.2026
+- Phase 1 is built and the relay is live. Details: docs/adr/0002. The team trial with
+  measurement moved to the end of Phase 2 (#45).
+- Phase 2, in this order: #46 publish_decision, #47 context for agents, #48 overlap
+  hints, #49 ask and get_state. Then one connector release and the trial.
+- Files are never locked: agents get a hint when a file also changed on another open
+  branch (ADR 0004). Do not build claims or leases.
+- Do not build Phase 3+ features (approvals, messages to agents, permission levels,
+  pause) until a project lead starts Phase 3 after the measurement.
+  Acceptance criteria: 05_Phasenplan.md.
 
 ## Roles
 - Project leads: Katrin (GitHub KSeeberg) and Kevin (GitHub Kalousu), equal authority.

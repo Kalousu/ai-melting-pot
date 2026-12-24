@@ -26,7 +26,7 @@ Ein **Dashboard für das Team**, das seine Daten **automatisch** erhebt statt si
 
 ## Was das Projekt ausdrücklich NICHT ist
 
-- **Kein autonomer Agenten-Schwarm.** Agenten verhandeln nicht selbstständig untereinander; Konflikte werden technisch verhindert (Sperren) oder an Menschen eskaliert. Begründung: Forschung (CooperBench) zeigt, dass Agenten untereinander schlecht koordinieren.
+- **Kein autonomer Agenten-Schwarm.** Agenten verhandeln nicht selbstständig untereinander; Überschneidungen werden früh angezeigt (ADR 0004), Entscheidungen trifft im Zweifel ein Mensch. Begründung: Forschung (CooperBench) zeigt, dass Agenten untereinander schlecht koordinieren.
 - **Kein Ersatz für GitHub.** Code, Issues und PRs bleiben in GitHub; das Dashboard ist eine Sicht und Koordinationsschicht darüber.
 - **Keine eigene Agenten-Harness.** Agenten laufen weiter in Claude Code auf den Laptops der Personen, mit deren eigenem Abo.
 - **Keine Chat-Plattform** (kein eigenes Discord/Slack).

@@ -9,13 +9,13 @@
 | **Relay / Relay-Server** | Der zentrale Server: nimmt Ereignisse an, speichert sie, wendet Regeln an, liefert das Dashboard aus. Einzige Quelle der Wahrheit |
 | **Connector** | Das lokale Programm auf jedem Laptop (Befehle `hook`, `mcp`, `install`, `disconnect`), das Claude Code mit dem Relay verbindet |
 | **Hook** | Von Claude Code an festen Stellen automatisch aufgerufenes Programm (z. B. vor jedem Werkzeugaufruf). Kann melden, blockieren, Kontext einspielen |
-| **Lokaler MCP-Server** | Vom Connector bereitgestellte Werkzeuge, die der Agent selbst aufruft (`publish_decision`, `publish_summary`, `ask`, `claim`, `get_state`) |
+| **Lokaler MCP-Server** | Vom Connector bereitgestellte Werkzeuge, die der Agent selbst aufruft (`publish_decision`, `publish_summary`, `ask`, `get_state`) |
 | **Ereignis / Event** | Eine Meldung mit festem Umschlag (`id`, `seq`, `type`, …); alles im System ist ein Ereignis |
 | **seq / Sequenznummer** | Fortlaufende Nummer, die das Relay jedem Ereignis gibt |
 | **Cursor** | Pro Identität: bis zu welcher `seq` Ereignisse bereits zugestellt wurden |
 | **Outbox** | Lokaler Puffer des Connectors, falls das Relay nicht erreichbar ist |
-| **Claim** | Reservierung einer Datei durch einen Agenten. In V1 nur `write` (exklusiv). Fremde Änderungsversuche werden per Hook blockiert |
-| **Lease** | Ablaufzeit eines Claims (10 Minuten), verlängert durch Aktivität |
+| **Überschneidung** | Dieselbe Datei wurde auf mehr als einem noch nicht gemergten Branch geändert. Agenten bekommen vor der Änderung einen Hinweis, werden aber nicht gesperrt (ADR 0004) |
+| **Claim, Lease** | Früher geplant: befristete Reservierung einer Datei mit Sperre. Durch den Hinweis auf Überschneidungen ersetzt (ADR 0004) |
 | **Hook-Pull** | Der Agent holt sich neuen Kontext (Entscheidungen anderer, Nachrichten) beim Werkzeugaufruf über den Hook ab (`additionalContext`), gedrosselt |
 | **Channel / Channel-Push** | Research-Preview-Funktion von Claude Code: ein MCP-Server pusht Ereignisse direkt in eine laufende Session. In V1 nicht genutzt |
 | **Permission Relay** | Channel-Funktion, mit der Freigabe-Dialoge aus der Ferne beantwortet werden können |

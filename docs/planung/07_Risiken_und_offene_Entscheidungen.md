@@ -9,7 +9,7 @@
 | Channels ändern sich oder verschwinden (Preview) | Push und Freigabe-Relay fallen weg | Hook-Pull und `PermissionRequest`-Hook als Rückfallebene; Channels erst Phase 4 fest |
 | Hooks bremsen jeden Werkzeugaufruf | Agenten spürbar langsamer | Spike 2 misst; Senden ohne Warten; Pull gedrosselt (10–20 s) |
 | Agent hält sich nicht an `publish_decision` | Warum fehlt im Protokoll | Regel in `CLAUDE.md`; Fehlen sichtbar machen statt erzwingen; Zusammenfassung per Stop-Hook erzwingen |
-| Claims blockieren zu oft | Agenten stehen still | Lease 10 min; manuelles Freigeben im Dashboard |
+| Hinweise auf Überschneidungen werden ignoriert oder nerven | Merge-Konflikte wie bisher, Rauschen | Pro Sitzung und Datei nur ein Hinweis; Hinweise und Merge-Konflikte messen (ADR 0004) |
 | Eingriffe in fremde Agenten | Missbrauch oder Fehlbedienung | Rechte-Stufen, Protokoll mit Namen, Standard „Nachrichten“ |
 | Daten auf dem Server | Code-Ausschnitte und Befehle liegen dort | HTTPS, Login nur für freigeschaltete GitHub-Konten, gekürzte Payloads, Secrets entfernen, Aufbewahrung begrenzen |
 | **Server öffentlich erreichbar und übernommen** | Prompt Injection in alle Agenten, gefälschte Freigaben, Datenabfluss | Connector nimmt nur Einschränkungen an; signierte Freigaben (E16); lokale Verbote; Tokens gehasht und sperrbar; Rate-Limits; frischer Login für Freigaben; Webhook-Signaturen; Updates, Backups; keine Updates vom Server |
@@ -34,6 +34,6 @@
 - [x] Wer stellt den GitHub-Token (nur Leserechte, nur dieses Repo) aus? Kevin (12.12.2026).
 - [ ] E16 (signierte Freigaben) annehmen oder ablehnen.
 - [ ] Subagents: melden unter der Identität des Hauptagenten, mit `agent_id` aus den Hook-Daten (Vorschlag bestätigen).
-- [ ] Verhalten bei Relay-Ausfall: Edits erlaubt, Claims und Eingriffe gesperrt (Katrins Vorschlag, bestätigen).
+- [ ] Verhalten bei Relay-Ausfall: Dateiänderungen laufen immer weiter (ADR 0004). Für Phase 3 noch zu bestätigen: Eingriffe sind dann gesperrt (Katrins Vorschlag).
 - [ ] Arbeitsvertrag/Uni-Regeln zu Nebenprojekten und Rechten am Code prüfen, falls relevant.
 - [ ] Repo zunächst privat (Organisation von Anfang an empfohlen); Lizenz erst beim Veröffentlichen wählen (MIT für Lern-/Lebenslaufprojekt; AGPL oder FSL, falls Produkt denkbar). Bei Basis auf AgentPulse: MIT-Hinweis erhalten; ein über den Fork-Knopf erstellter Fork eines öffentlichen Repos kann nicht privat sein.

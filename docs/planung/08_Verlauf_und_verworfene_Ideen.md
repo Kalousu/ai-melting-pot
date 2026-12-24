@@ -29,6 +29,7 @@ Diese Datei erklärt, wie die Idee entstanden ist und warum vieles bewusst verwo
 | Agent-zu-Agent-Verhandlung, Schiedsrichter-Agent | Später (Phase 4) | Agenten koordinieren untereinander schlecht (CooperBench); Schiedsrichter braucht API-Key; bis dahin entscheidet ein Mensch |
 | Channel-Push als Hauptweg (Katrin) | Später (Phase 4) | Research Preview, nur mit Entwickler-Flag, nicht im Agent SDK; Hook-Pull reicht |
 | Nachhaken nur als Nachricht (Katrin) | Ersetzt durch Rechte-Stufen (E7) | Kompromiss zwischen Katrin (nur Nachricht) und Kevin (direkte Freigaben) |
+| Datei-Sperren (Claims mit 10 Minuten Lease) | Ersetzt durch Hinweis (E5, ADR 0004, 24.12.2026) | Jeder arbeitet auf einem eigenen Branch, Konflikte entstehen erst beim Merge. Eine kurze Sperre schützt davor nicht, eine lange hält alle auf |
 | Hooks im Repo (`.claude/`) | Verworfen | Führt Code auf fremden Rechnern aus (E3) |
 | Tailscale | Ersetzt durch öffentlichen HTTPS-Server (E11) | Nutzer sollen nichts installieren müssen; Webhooks möglich |
 | Cloudflare Tunnel + Access | Nicht gewählt | Gute Alternative, aber Kevin bevorzugt öffentlichen Server |

@@ -25,7 +25,7 @@ Vorschlag: *Koordinationsnachrichten pro Person und Tag sinken gegenüber Phase 
 | --- | --- | --- |
 | Absprachebedarf | Koordinationsnachrichten pro Person und Tag („wer macht X?“, „bist du an Y dran?“) | Team-Chat, kurz kategorisiert |
 | Absprachebedarf | Gefühlter Überblick („Wie gut wusstest du diese Woche, wer woran arbeitet?“), Skala 1–5 | Kurzbefragung aller 8, vorher und nachher |
-| Konflikte | Merge-Konflikte, blockierte Claims, doppelt bearbeitete Issues | Git, Relay |
+| Konflikte | Merge-Konflikte, gemeldete Überschneidungen (ADR 0004), doppelt bearbeitete Issues | Git, Relay |
 | Liegengebliebenes | Issues ohne Aktivität > X Tage, verwaiste PRs | GitHub |
 | Steuern | Probleme, die ohne Rückfrage bei der Besitzerin gelöst wurden | Protokoll der Eingriffe |
 | Steuern | Zeit vom Problem (z. B. Fehlerschwelle) bis zum Eingriff | Relay |
@@ -41,8 +41,8 @@ Vorschlag: *Koordinationsnachrichten pro Person und Tag sinken gegenüber Phase 
   - GitHub Projects als Board,
   - GitHub-MCP-Server für die Agenten,
   - Regeln in der `CLAUDE.md`: Issue vor Beginn sich selbst zuweisen, Start und Ende kurz kommentieren, PR mit `Closes #<nr>` verknüpfen.
-- **Danach:** eigenes System (Phase 1, später Phase 3), dieselben Kennzahlen, je 2–4 Wochen.
-- **Messzeitpunkte:** Ende Phase 0, Ende Phase 1, Ende Phase 3.
+- **Danach:** eigenes System (Phase 1 und 2, später Phase 3), dieselben Kennzahlen, je 2–4 Wochen.
+- **Messzeitpunkte:** Ende Phase 0, Ende Phase 2, Ende Phase 3. Ursprünglich war auch das Ende von Phase 1 geplant; Kevin hat den Probelauf am 24.12.2026 verschoben (#45). Folge: Die Messung zeigt nur, ob Phase 1 und 2 **zusammen** helfen, nicht welche von beiden.
 - **Aussagekraft:** Bei 8 Personen nicht statistisch beweiskräftig, aber ausreichend für klare Tendenzen. Ergebnisse ehrlich als Tendenzen formulieren.
 - **Ethik / Einverständnis:** Alle Teilnehmenden wissen von der Messung und stimmen zu. Keine Einzelauswertungen, keine Ranglisten.
 
@@ -57,7 +57,7 @@ Vorschlag: *Koordinationsnachrichten pro Person und Tag sinken gegenüber Phase 
 
 - Zeitbudget für Spikes bis Phase 3 wird vor dem Start festgelegt (noch offen).
 - Wenn Phase 0 zeigt, dass die Vergleichsbasis den Überblick bereits ausreichend verbessert → nur eine schlanke Ansicht bauen oder gar nicht.
-- Wenn nach Phase 1 bzw. 3 keine Verbesserung messbar ist oder das Team Nachhaken und Claims kaum nutzt → nicht weiter ausbauen.
+- Wenn nach Phase 2 bzw. 3 keine Verbesserung messbar ist oder das Team Nachhaken und Hinweise kaum nutzt → nicht weiter ausbauen.
 - Jedes Ergebnis ist ein gültiges Forschungsergebnis („hilft“ oder „für kleine Teams nicht nötig“).
 
 ## Forschungskontext (Kurz)
@@ -66,6 +66,6 @@ Vorschlag: *Koordinationsnachrichten pro Person und Tag sinken gegenüber Phase 
 - **Anthropic (Multi-Agent-Research):** Agenten verbrauchen etwa 4× so viele Tokens wie Chats, Multi-Agenten-Systeme etwa 15×; Coding ist weniger parallelisierbar als Recherche.
 - **OpenAI Codex (Eric Provencher):** Mehr als zwei parallele Sub-Agenten verbrennen meist Tokens ohne Qualitätsgewinn („coordination tax“).
 - **Praxisberichte (dev.to, Hacker News, Blogs):** Häufigste Probleme sind gleichzeitige Änderungen an denselben Dateien, Kontext-Drift zwischen Sessions („agentic drift“), doppelte Arbeit und dass der Mensch zur Koordinationsschicht wird. Worktrees/Branches verhindern Dateikollisionen, verschieben Konflikte aber nur auf den Merge.
-- **Konsequenz für unser Design:** Konflikte hart per Hook verhindern, Widersprüche an Menschen eskalieren, Koordinations-Tokens klein halten und messen.
+- **Konsequenz für unser Design:** Überschneidungen früh per Hook anzeigen (ADR 0004, ursprünglich: hart sperren), Widersprüche an Menschen eskalieren, Koordinations-Tokens klein halten und messen.
 
 Quellen: siehe `06_Technische_Fakten_und_Quellen.md`.

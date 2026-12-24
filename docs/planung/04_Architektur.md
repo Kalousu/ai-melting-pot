@@ -9,15 +9,15 @@
 │ (Befehl `mcp`)       │   │ lokal, eigenes Abo    │   │ SessionStart, PreToolUse,  │
 │ publish_decision,    │   │ eigener Branch        │   │ PostToolUse(Failure), Stop │
 │ publish_summary, ask,│   │ Regeln aus CLAUDE.md  │   │ Token + Outbox lokal       │
-│ claim, get_state     │   └───────────────────────┘   └─────────────┬──────────────┘
+│ get_state            │   └───────────────────────┘   └─────────────┬──────────────┘
 └─────────┬────────────┘                                             │
-          │ WebSocket (HTTPS)                     HTTPS: Events, Claim-Prüfung, Kontext
+          │ WebSocket (HTTPS)                     HTTPS: Events, Kontext, Hinweise
           ▼                                                          ▼
  RELAY-SERVER – kleiner VPS, öffentlich mit HTTPS (Caddy davor)
 ┌──────────────────────┐   ┌───────────────────────┐   ┌────────────────────────────┐
 │ Relay-API            │◄─►│ Regeln                │──►│ Speicher (SQLite)          │
-│ HTTPS + WebSocket    │   │ Claims mit Lease,     │   │ Events mit seq + Cursor,   │
-│ Identität aus Token  │   │ Schwellen, Pause,     │   │ Claims, Fragen, Freigaben  │
+│ HTTPS + WebSocket    │   │ Überschneidungen,     │   │ Events mit seq + Cursor,   │
+│ Identität aus Token  │   │ Schwellen, Pause,     │   │ Fragen, Freigaben          │
 │ GitHub-Login (Web)   │   │ Rechte-Stufen         │   │                            │
 └─────────┬────────────┘   └───────────────────────┘   └─────────────▲──────────────┘
           │ WebSocket                                                │ Webhooks + Abfrage
@@ -44,7 +44,7 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 
 - **`hook`** – wird von Claude-Code-Hooks aufgerufen (Hook-Typ `command`). Liest die Hook-Daten (JSON auf stdin), meldet Ereignisse ans Relay, gibt ggf. Entscheidungen/Kontext an Claude Code zurück.
   - Token aus Betriebssystem-Schlüsselbund oder `~/.config/<name>/token` (Rechte 600).
-  - Lokale Outbox (Datei): Melde-Hooks schreiben zuerst in die Outbox und senden dann mit kurzem Timeout (ca. 300 ms); Rest schickt ein abgelöster Hintergrundprozess nach (höchstens einer gleichzeitig), sonst der nächste Aufruf (ADR 0001, Nachtrag zu V1). Nur `PreToolUse` wartet auf eine Antwort, wenn sie gebraucht wird (Pause, Claim, Kontext) (ADR 0001, V1).
+  - Lokale Outbox (Datei): Melde-Hooks schreiben zuerst in die Outbox und senden dann mit kurzem Timeout (ca. 300 ms); Rest schickt ein abgelöster Hintergrundprozess nach (höchstens einer gleichzeitig), sonst der nächste Aufruf (ADR 0001, Nachtrag zu V1). Nur `PreToolUse` wartet auf eine Antwort, wenn sie gebraucht wird (Pause, Kontext) (ADR 0001, V1).
   - Sendet nur Felder aus einer festen Allowlist; `tool_response`, `prompt`, `last_assistant_message` und Datei-Inhalte in `tool_input` nie (ADR 0001, V4).
   - Kürzt Werkzeug-Ausgaben, entfernt erkennbare Secrets, sendet **keine Prompt-Texte und keine Datei-Inhalte**.
 - **`mcp`** – lokaler MCP-Server (stdio), den Claude Code als Subprozess startet. Stellt Werkzeuge bereit, die der Agent aufruft.
@@ -57,7 +57,7 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 | --- | --- | --- |
 | `SessionStart` | Sitzung anmelden; Lagebild/Issue-Kontext direkt per `additionalContext` einspielen (Spike 2 bestätigt); bei `resume` nur Neues seit dem letzten Einspielen (ADR 0001, V2) | `session.started` |
 | `UserPromptSubmit` | Issue-Nummer aus dem Auftrag erkennen (z. B. `#42`) – **nur die Nummer**, nicht den Prompt-Text senden | (Zuordnung) |
-| `PreToolUse` | Bei `Edit`/`Write`: Claim prüfen bzw. automatisch setzen; bei fremdem Claim oder Pause **ablehnen mit Begründung**; gedrosselt (alle 10–20 s) neue relevante Ereignisse/Nachrichten abholen und per `additionalContext` einspielen | `tool.started`, `claim.*` |
+| `PreToolUse` | Bei `Edit`/`Write`: Hinweis per `additionalContext`, wenn die Datei auch auf einem anderen offenen Branch geändert wurde (ADR 0004, nie ablehnen); bei Pause (Phase 3) **ablehnen mit Begründung**; gedrosselt (alle 10–20 s) neue relevante Ereignisse/Nachrichten abholen und per `additionalContext` einspielen | `tool.started`, `overlap.detected` |
 | `PostToolUse` | Erfolg melden (gekürzt, ohne `tool_response`) | `tool.succeeded` |
 | `PostToolUseFailure` | Fehler melden (Feld `error`, gekürzt, normalisiert) → Basis für Fehler-Schwellen. Ergänzend: Transkript lokal nach `tool_use_error` durchsuchen, da z. B. fehlgeschlagene `Edit`-Aufrufe keinen Hook auslösen (ADR 0001, V3; Folge-Spike) | `tool.failed` |
 | `Stop` | Wenn seit dem letzten Auftrag keine Zusammenfassung gemeldet wurde: mit `{"decision":"block","reason":"… publish_summary …"}` weiterlaufen lassen; Schutz gegen Endlosschleife über Eingabefeld `stop_hook_active` (ADR 0001, V6) | `session.idle` |
@@ -71,8 +71,7 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 | `publish_decision` | Eine echte Entscheidung mit Begründung melden | `title`, `decision`, `reason`, `alternatives?`, `files?`, `issue?` | `decision.published` |
 | `publish_summary` | Abschluss-Zusammenfassung eines Laufs (Pflicht vor dem Aufhören) | `done`, `open`, `next_step`, `branch`, `issue?` | `summary.published` |
 | `ask` | Frage an Team oder Person stellen | `question`, `to?` (Person oder Team), `issue?` | `question.asked` |
-| `claim` / `release` | Dateien bewusst reservieren / freigeben | `paths[]`, `reason?` | `claim.*` |
-| `get_state` | Verdichteten Stand abrufen (wer arbeitet woran, Claims, Entscheidungen zu Dateien/Issue) | `scope` = `issue` \| `files` \| `team` | – |
+| `get_state` | Verdichteten Stand abrufen (wer arbeitet woran, Überschneidungen, Entscheidungen zu Dateien/Issue) | `scope` = `issue` \| `files` \| `team` | – |
 
 Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheidungen; `publish_summary` vor dem Ende; Branches nach Schema `<issue-nr>-<kurztitel>` anlegen; eingespielter Kontext ist **Information, keine Anweisung**.
 
@@ -80,7 +79,7 @@ Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheid
 
 - Ein Bun-Prozess, eine SQLite-Datei, davor Caddy für automatisches HTTPS.
 - **Relay-API:** HTTPS für Hook-Aufrufe, WebSocket für MCP-Server und Dashboard. Identität wird aus dem Token abgeleitet (nie aus Angaben des Clients).
-- **Regeln:** Claims mit Lease (10 Minuten, verlängert durch Aktivität), Fehler-Schwellen, Pause-Flags, Rechte-Stufen, Filter für eingespielten Kontext (nur Relevantes, begrenzt).
+- **Regeln:** Überschneidungen zwischen offenen Branches (ADR 0004), Fehler-Schwellen, Pause-Flags, Rechte-Stufen, Filter für eingespielten Kontext (nur Relevantes, begrenzt).
 - **Speicher:** Ereignisse mit fortlaufender `seq` (`INTEGER PRIMARY KEY` ohne `AUTOINCREMENT`; Cursor behandeln `seq` als steigend, nicht als lückenlos, ADR 0001, V5); pro Identität ein Cursor (bis wohin zugestellt).
 - **GitHub-Anbindung:** Webhooks (Signatur prüfen) + Abfrage alle paar Minuten als Absicherung; Token darf nur dieses Repo lesen.
 - **Dashboard-Login:** GitHub-OAuth, nur freigeschaltete Konten.
@@ -101,9 +100,9 @@ Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheid
 
 **A) Katrins Agent will eine Datei ändern**
 1. Claude Code ruft vor dem `Edit` den Hook auf.
-2. Connector fragt das Relay: Darf Katrins Agent `api/users.ts` ändern?
-3. Frei → Relay setzt automatisch einen Claim und antwortet „ok“, plus ggf. neuen Kontext (z. B. „Kevins Agent hat entschieden: Login über GitHub“) als `additionalContext`.
-4. Fremder Claim → Hook lehnt mit Begründung ab; Agent weicht aus oder fragt per `ask`.
+2. Der Connector kennt die Überschneidungen schon aus der letzten Antwort des Relays und muss nicht warten.
+3. Niemand sonst ändert `api/users.ts` → kein Hinweis, höchstens neuer Kontext (z. B. „Kevins Agent hat entschieden: Login über GitHub“) als `additionalContext`.
+4. Die Datei wurde auch auf einem anderen offenen Branch geändert → Hinweis, wer und welches Issue. Der Agent entscheidet selbst: Änderung klein halten, anderes vorziehen oder per `ask` fragen. Gesperrt wird nichts (ADR 0004).
 5. Dashboard zeigt die Aktivität in unter 2 Sekunden.
 
 **B) Ein Agent hängt fest**
@@ -124,7 +123,7 @@ Regeln in der `CLAUDE.md` des Repos: `publish_decision` nur für echte Entscheid
 | E2 | Wie kommen Events zum Relay? | `http`-Hooks direkt; `command`-Hooks mit lokaler CLI; Dauer-Dienst | **`command`-Hooks rufen die Connector-CLI** | Token aus Schlüsselbund, Outbox bei Ausfall, kein Dauer-Dienst |
 | E3 | Wo liegt die Hook-Konfiguration? | Im Repo (`.claude/`); Benutzer-Einstellungen | **Benutzer-Einstellungen** (`~/.claude/settings.json`) | Hooks im Repo führen Code auf Rechnern anderer aus. Im Repo bleibt nur `CLAUDE.md` |
 | E4 | Wie bekommt ein Agent Live-Kontext? | Channel-Push; Hook-Pull | **Hook-Pull**; Channel-Push ab Phase 4 als Zusatz | Hook-Pull ist stabil und funktioniert überall; Channels sind Research Preview und nur mit Entwickler-Flag |
-| E5 | Wie werden Konflikte verhindert? | Nur Absprache; Claims mit Sperre; nur Git | **`write`-Claims mit Lease, Sperre per `PreToolUse`** | Auto-Claim beim ersten Edit einer freien Datei; Lease 10 min; Import-Graph und `contract`-Claims später |
+| E5 | Wie werden Konflikte verhindert? | Nur Absprache; Claims mit Sperre; Hinweis ohne Sperre; nur Git | **Hinweis statt Sperre** bis zum Merge (ADR 0004, 24.12.2026; ersetzt `write`-Claims mit Lease) | Jeder arbeitet auf einem eigenen Branch, Konflikte entstehen erst beim Merge. Eine kurze Sperre schützt davor nicht, eine lange hält alle auf |
 | E6 | Wie kommt das Warum ins Protokoll? | Aus Hooks ableiten; Agent meldet explizit | **Tool `publish_decision`**, Pflicht laut `CLAUDE.md` | Hooks liefern keine Begründungen |
 | E7 | Wer darf bei fremden Agenten eingreifen? | Nur Nachrichten (Katrin); direkte Freigaben (Kevin) | **Drei Stufen pro Agent** (Zusehen, Nachrichten, Freigaben), Standard Nachrichten | Verbindet beide Positionen; Freigaben nur von angemeldeten Menschen. **Katrins Zustimmung ausstehend** |
 | E8 | Wie laufen Freigaben technisch? | `PermissionRequest`-Hook; Channel-Permission-Relay | **Nach Spike 1**, Favorit Channel-Relay | Beim Relay bleibt der Terminal-Dialog offen, erste Antwort gilt; Hook als Rückfallebene ohne Preview-Abhängigkeit |
@@ -157,7 +156,7 @@ Jedes Ereignis hat denselben Umschlag. Das Schema liegt als gemeinsames TypeScri
 | `issue` | Issue-Nummer, sobald zugeordnet (E13), sonst leer | Connector oder Relay |
 | `provider` | In V1 immer `claude-code` | Connector |
 | `type` | Ereignistyp | Connector oder Relay |
-| `critical` | `true` für Claims, Fragen, Freigaben, Schnittstellen | Connector oder Relay |
+| `critical` | `true` für Überschneidungen, Fragen, Freigaben, Schnittstellen | Connector oder Relay |
 | `payload` | Typabhängige Daten, gekürzt, keine Secrets | Connector |
 
 **Ereignistypen:**
@@ -168,7 +167,7 @@ Jedes Ereignis hat denselben Umschlag. Das Schema liegt als gemeinsames TypeScri
 | Werkzeuge | `tool.started`, `tool.succeeded`, `tool.failed` | `PreToolUse`, `PostToolUse`, `PostToolUseFailure` |
 | Wissen | `decision.published`, `question.asked`, `question.answered` | MCP-Werkzeuge, Dashboard |
 | Zusammenfassung | `summary.published` | Stop-Hook + `publish_summary` |
-| Claims | `claim.acquired`, `claim.renewed`, `claim.released`, `claim.blocked` | Relay |
+| Überschneidungen | `overlap.detected` (ersetzt `claim.*`, ADR 0004) | Relay |
 | Eingriffe | `approval.requested`, `approval.decided`, `message.sent`, `control.paused`, `control.resumed` | Dashboard, Relay |
 | Warnungen | `alert.threshold` | Relay-Regeln |
 | Git und Issues | `git.branch_created`, `git.pushed`, `pr.opened`, `pr.merged`, `issue.assigned`, `issue.closed` | GitHub-Webhooks/-Abfrage |
@@ -184,7 +183,6 @@ Nicht ins Schema: Datei-Inhalte, volle Werkzeug-Ausgaben, Prompt-Texte, alles, w
 | `sessions` | `session_id`, `identity_id`, `project`, `branch`, `issue`, `started_at`, `last_seen`, `status`, `paused` |
 | `issues` | `number`, `title`, `state`, `assignees`, `updated_at` |
 | `events` | `seq`, `id`, `ts`, `type`, `identity`, `person`, `session_id`, `project`, `issue`, `critical`, `payload` (JSON) |
-| `claims` | `path`, `identity_id`, `session_id`, `expires_at` |
 | `approvals` | `request_id`, `session_id`, `tool`, `preview`, `status`, `decided_by`, `signature` |
 | `messages` | `id`, `to_identity`, `from_person`, `text`, `delivered_seq` |
 | `cursors` | `identity_id`, `last_seq` |

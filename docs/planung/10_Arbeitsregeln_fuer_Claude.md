@@ -8,7 +8,7 @@
 
 ## Umgang mit Entscheidungen
 
-- Die Entscheidungen E1–E15 in `04_Architektur.md` gelten. **Ändere sie nicht stillschweigend.** Wenn eine Änderung sinnvoll erscheint: als neuen ADR-Vorschlag formulieren (Frage, Varianten, Empfehlung, Begründung) und die Projektleitung entscheiden lassen (eine Person genügt, siehe `CLAUDE.md`, „Roles“).
+- Die Entscheidungen E1–E16 in `04_Architektur.md` gelten. **Ändere sie nicht stillschweigend.** Wenn eine Änderung sinnvoll erscheint: als neuen ADR-Vorschlag formulieren (Frage, Varianten, Empfehlung, Begründung) und die Projektleitung entscheiden lassen (eine Person genügt, siehe `CLAUDE.md`, „Roles“).
 - Alles andere selbst entscheiden und danach kurz berichten, statt für jeden Schritt zu fragen (`CLAUDE.md`, „Autonomy“).
 - E7 (Rechte-Stufen) und E16 (signierte Freigaben) sind noch nicht final.
 - Ideen aus `08_Verlauf_und_verworfene_Ideen.md` nicht wieder einbringen, außer die Projektleitung fragt ausdrücklich danach.
@@ -17,7 +17,7 @@
 
 - Prüfe jede neue Idee gegen die **Leitfrage** (`02_Forschungsfrage_und_Studiendesign.md`): Hilft sie acht Personen, mit Agenten gleichzeitig zu arbeiten, ohne sich ständig absprechen zu müssen?
 - Alles, was nicht direkt in Phase 0–3 gehört, kommt auf die **Später-Liste**. Weise aktiv darauf hin, wenn der Scope wächst.
-- Erinnere bei Bedarf an Phase 0: erst messen, dann bauen.
+- Erinnere daran, dass die Messung noch aussteht: Sie kommt am Ende von Phase 2, vor Phase 3 (`05_Phasenplan.md`).
 
 ## Technik
 
@@ -25,7 +25,7 @@
 - **Keine Server-Frameworks** (Hono, Express), **kein ORM**, **kein Vite**, **kein Docker** in V1.
 - Claude Code, Hooks und Channels ändern sich schnell: **vor Umsetzung gegen die aktuelle Doku prüfen** (https://code.claude.com/docs/en/hooks, /channels, /channels-reference, /agent-sdk/overview).
 - Für unsichere Annahmen lieber einen kleinen **Spike** vorschlagen als groß bauen.
-- Code: kleine, nachvollziehbare Schritte; Tests für Relay-Regeln (Claims, Leases, Sequenzen, Outbox); Event-Schema als einzige Quelle für Typen.
+- Code: kleine, nachvollziehbare Schritte; Tests für Relay-Regeln (Überschneidungen, Sequenzen, Outbox); Event-Schema als einzige Quelle für Typen.
 
 ## Sicherheit (nicht verhandelbar)
 

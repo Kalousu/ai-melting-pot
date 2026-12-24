@@ -5,6 +5,7 @@ import {
   CLOSED_WINDOW_MS,
   STALE_AFTER_MS,
   type ClosedIssueRow,
+  type Decision,
   type IssueDetail,
   type IssueRow,
   type PullInfo,
@@ -20,6 +21,7 @@ import { rowToEvent, type EventRow } from "./store.ts";
 const MAX_TIMELINE = 200;
 const MAX_FILES = 50;
 const MAX_SESSIONS = 20;
+const MAX_DECISIONS = 20;
 
 type SessionRow = Omit<SessionInfo, "status"> & { status: string; needs_help: number };
 const SESSION_SELECT = `
@@ -154,6 +156,14 @@ function timeline(db: Database, from: string, params: Params, hidden: string[]):
   return { events: rows.slice(0, MAX_TIMELINE).map(rowToEvent), truncated: rows.length > MAX_TIMELINE };
 }
 
+/** The "why" of an issue or a session (K4), also when the timeline is too long to still show it. */
+function decisions(db: Database, from: string, params: Params): Decision[] {
+  const rows = db
+    .query(`${from} SELECT e.seq, e.body, e.identity, e.person, e.critical FROM scope e WHERE e.type = 'decision.published' ORDER BY e.ts DESC, e.seq DESC LIMIT ${MAX_DECISIONS}`)
+    .all(params) as EventRow[];
+  return rows.map(rowToEvent).filter((e) => e.type === "decision.published");
+}
+
 /**
  * Events of one issue: own number, sessions on this issue, and PRs that link it next to others.
  * CROSS JOIN fixes the join order: small side first. Left to the planner, both joins walk all events.
@@ -199,6 +209,7 @@ export function issueDetail(db: Database, number: number, withTools: boolean, no
     last_activity: latest(row?.updated_at, sessions[0]?.last_seen, pulls[0]?.updated_at, newest),
     sessions,
     pulls,
+    decisions: decisions(db, ISSUE_SCOPE, params),
     ...stats,
     ...history,
   };
@@ -230,6 +241,7 @@ export function sessionDetail(db: Database, sessionId: string, withTools: boolea
     session: toSession(row, now),
     issue_title: title?.title ?? null,
     summaries: select("type = 'summary.published' ORDER BY seq DESC LIMIT 20").filter((e) => e.type === "summary.published"),
+    decisions: decisions(db, SESSION_SCOPE, params),
     alert,
     ...toolStats(db, SESSION_SCOPE, params).stats,
     ...timeline(db, SESSION_SCOPE, params, withTools ? [] : ["tool.started", "tool.succeeded"]),

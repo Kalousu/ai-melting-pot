@@ -284,6 +284,11 @@ describe("view logic (A6)", () => {
     expect(g42.summaries).toHaveLength(1);
   });
 
+  test("a decision alone makes its issue show up as new, with title and reason (K4)", () => {
+    const d = stored(ev("s", "decision.published", { title: "Login only via GitHub", decision: "d", reason: "r" }, { issue: 42 }));
+    expect(groupByIssue([d], new Map())).toMatchObject([{ issue: 42, decisions: [{ payload: { title: "Login only via GitHub", reason: "r" } }], highlights: [], toolCalls: 0 }]);
+  });
+
   test("my issues: assigned, own events, own agents", () => {
     const mine = myIssues("katrin", evs, [{ number: 9, title: "", state: "open", assignees: ["katrin"] }], []);
     expect([...mine].sort((a, b) => a - b)).toEqual([9, 42]);

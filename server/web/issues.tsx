@@ -16,7 +16,7 @@ import {
   sortIssues,
   type IssueFilter,
 } from "./lib.ts";
-import { Actor, Files, isBad, LoadProblem, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle, useLive } from "./ui.tsx";
+import { Actor, DecisionCard, Files, isBad, LoadProblem, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle, useLive } from "./ui.tsx";
 
 type Live = { events: StoredEvent[]; tick: number };
 const unique = (xs: string[]) => [...new Set(xs)];
@@ -234,6 +234,15 @@ function Detail({ n, names, live }: { n: number; names: Map<string, string>; liv
           </div>
         )}
       </dl>
+
+      {d.decisions.length > 0 && (
+        <section aria-label="Entscheidungen">
+          <h3 className="caps">Entscheidungen</h3>
+          {d.decisions.map((e) => (
+            <DecisionCard key={e.seq} e={e} meta={<><Actor e={e} /> · {relTime(e.ts)}</>} />
+          ))}
+        </section>
+      )}
 
       <section aria-label="Verlauf">
         <div className="section-head">

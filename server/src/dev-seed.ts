@@ -66,6 +66,7 @@ app.ingest(app.ctx, ids["demo-anna"]!, [
   ev("demo-s-anna-old", 25 * 60, "session.ended", { reason: "other" }),
   ev("demo-s-anna", 95, "session.started", { source: "startup", branch: "42-login-github" }),
   ...tools("demo-s-anna", 90, 42, ["src/auth/github.ts", "src/auth/github.ts", "src/auth/session.ts", "src/routes/login.ts"]),
+  ev("demo-s-anna", 75, "decision.published", { title: "Login nur über GitHub, kein eigenes Passwort", decision: "Wir melden alle über GitHub-OAuth an und speichern keine Passwörter.", reason: "Alle im Team haben ein GitHub-Konto. Passwörter müssten wir selbst sicher speichern.", alternatives: "E-Mail mit Magic Link: braucht einen Mailserver", files: ["src/auth/"] }, 42),
   ev("demo-s-anna", 60, "summary.published", { done: "GitHub-OAuth eingebaut, Session-Cookie gesetzt", open: "Logout fehlt noch", next_step: "Logout und Tests", branch: "42-login-github" }, 42),
   ev("demo-s-anna", 59, "session.idle", { summary_requested: false, branch: "42-login-github" }, 42),
   ...tools("demo-s-anna", 8, 42, ["src/routes/logout.ts"]),
@@ -73,6 +74,7 @@ app.ingest(app.ctx, ids["demo-anna"]!, [
 app.ingest(app.ctx, ids["demo-ben"]!, [
   ev("demo-s-ben", 40, "session.started", { source: "startup", branch: "51-cart-api" }),
   ...tools("demo-s-ben", 35, 51, ["api/cart.ts", "api/cart.test.ts"]),
+  ev("demo-s-ben", 30, "decision.published", { title: "Preise in Cent als ganze Zahl", decision: "Die Warenkorb-API liefert alle Preise als ganze Zahl in Cent.", reason: "Kommazahlen führen zu Rundungsfehlern bei Summen." }, 51),
   ...[3, 2, 1].map((m) => ev("demo-s-ben", m, "tool.failed", { tool: "Bash", tool_use_id: crypto.randomUUID(), target: "bun test api/cart.test.ts", error: "Exit code 1\nexpect(received).toBe(expected)", error_signature: "bash:exit code <n> | expect(received).tobe(expected)", detected_by: "hook" }, 51)),
 ]);
 app.ingest(app.ctx, ids["demo-cem"]!, [

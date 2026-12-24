@@ -22,7 +22,7 @@ import {
 } from "./lib.ts";
 import { Agent } from "./agent.tsx";
 import { Issues } from "./issues.tsx";
-import { Actor, api, AssignIssue, clock, Icon, isBad, IssueLink, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle } from "./ui.tsx";
+import { Actor, api, AssignIssue, clock, DecisionCard, Icon, isBad, IssueLink, since, SOURCE_LABEL, STATUS_LABEL, Summary, ToolsToggle } from "./ui.tsx";
 
 type Me = { person: string; name: string; last_visit_seq: number; head_seq: number };
 
@@ -484,6 +484,9 @@ function GroupCard({ g }: { g: IssueGroup }) {
           {describe(e)}
           {e.identity && <span className="mono">{e.identity}</span>}
         </div>
+      ))}
+      {g.decisions.map((e) => (
+        <DecisionCard key={e.seq} e={e} meta={<>Entscheidung · <Actor e={e} /> · {relTime(e.ts)}</>} />
       ))}
       {g.summaries.map((e) =>
         e.type === "summary.published" ? (

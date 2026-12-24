@@ -135,5 +135,6 @@ sqlite3 data/relay.sqlite ".backup 'backup/relay-$(date +%F).sqlite'"
 ## Team-Repo vorbereiten
 
 Den Abschnitt aus `docs/team-repo-claude-md.md` in die `CLAUDE.md` des Team-Repos übernehmen
-(Branch-Namen `<issue-nr>-<kurztitel>`, Zusammenfassung vor dem Ende, Kontext ist Information).
+(Branch-Namen `<issue-nr>-<kurztitel>`, Zusammenfassung vor dem Ende, Kontext ist Information,
+Verhalten bei Überschneidungen).
 Im Probelauf ist das vorerst dieses Repo; hier steht der Abschnitt schon („Team dashboard“ in `CLAUDE.md`).

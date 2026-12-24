@@ -126,6 +126,12 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
 - Tests with bun test for relay rules (sequences, cursors, outbox, dedup).
   Before committing code: `bun test` green and `bun run typecheck` clean.
 - The event schema in shared/ is the only source for event types.
+- No comments in `.ts` and `.tsx` files (the guard refuses them; `spikes/` is exempt).
+  Put the knowledge where it is checked: a clear name, a type, a validation, a test, an
+  error message. Constraints from outside (Claude Code, Windows, GitHub) go into
+  docs/planung/06 or an ADR, history into the commit message.
+- Never explain a workaround instead of fixing the cause. If the fix is not possible now,
+  open an issue and name it under "Offen" in the PR.
 
 ## Git and commits
 - Commit on your own at every complete, working checkpoint (tests green,

@@ -1,6 +1,3 @@
-// PR rules from CLAUDE.md ("Git and commits", "Handover") as a CI check (#17, #20).
-//   bun scripts/pr-check.ts   in GitHub Actions (reads the pull_request event from GITHUB_EVENT_PATH)
-// The PR body is untrusted input: it is only read from the event file here, never put into a shell command.
 import { readFileSync } from "node:fs";
 
 export type PullRequestInput = { branch: string; body: string; files: string[] };
@@ -8,7 +5,6 @@ export type PrFinding = { rule: string; detail: string };
 
 const BRANCH = /^(\d+)-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STATUS_DOC = "docs/planung/11_Stand_und_Uebergabe.md";
-/** Handover: the PR description keeps done / open / next step. */
 const SECTIONS = ["Erledigt", "Offen", "Nächster Schritt"];
 
 export function checkPullRequest({ branch, body, files }: PullRequestInput): PrFinding[] {
@@ -24,7 +20,6 @@ export function checkPullRequest({ branch, body, files }: PullRequestInput): PrF
   for (const s of SECTIONS) {
     if (!new RegExp(`\\b${s}\\b`, "i").test(body)) out.push({ rule: "handover", detail: `PR description needs a "${s}" section (CLAUDE.md, Handover)` });
   }
-  // The status doc changes only in its own small PR (branch 19-stand-<date>), never mixed into issue work.
   if (files.includes(STATUS_DOC) && files.length > 1) {
     out.push({ rule: "status-doc", detail: `${STATUS_DOC} changes only in its own PR that changes nothing else (CLAUDE.md, Handover)` });
   }

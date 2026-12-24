@@ -59,7 +59,7 @@ describe("guard over PR commits (#17)", () => {
       const r = Bun.spawnSync([process.execPath, guard, "--commits", "HEAD~2..HEAD"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
       expect(r.exitCode).toBe(1);
       expect(r.stderr.toString()).toContain("[secret] GitHub token");
-      expect(r.stderr.toString()).not.toContain("Q".repeat(36)); // never echo the secret
+      expect(r.stderr.toString()).not.toContain("Q".repeat(36));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

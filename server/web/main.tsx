@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { DashboardServerMessage, PresenceRow, StoredEvent } from "@amp/shared";
 import {
   attention,
+  contextCostText,
   describe,
   feedStart,
   groupByIssue,
@@ -513,7 +514,7 @@ function GroupCard({ g }: { g: IssueGroup }) {
 }
 
 function Stats() {
-  const [s, setS] = useState<{ issue_mapping_7d: { mapped: number; total: number; rate: number | null } } | null>(null);
+  const [s, setS] = useState<{ issue_mapping_7d: { mapped: number; total: number; rate: number | null }; context_7d: { sessions: number; notes: number; chars: number } } | null>(null);
   useEffect(() => {
     api<typeof s>("/api/stats").then(setS).catch(() => {});
   }, []);
@@ -532,6 +533,7 @@ function Stats() {
         <progress max={100} value={pct} aria-label={`${pct} % zugeordnet`} />
       </div>
       <p className="note">Strich = Ziel 80 % (Abnahme Phase 1). Nur Team-Wert, keine Einzelwerte.</p>
+      {s.context_7d.sessions > 0 && <p className="note">{contextCostText(s.context_7d)}</p>}
     </section>
   );
 }

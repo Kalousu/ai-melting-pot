@@ -21,6 +21,7 @@ export type GhIssue = {
   number: number;
   title: string;
   state: string;
+  user?: GhUser;
   assignees?: GhUser[];
   updated_at: string;
   closed_at?: string | null;
@@ -83,12 +84,12 @@ export function upsertIssue(ctx: GhContext, i: GhIssue): void {
   const assignees = (i.assignees ?? []).map((u) => teamLogin(ctx.db, u)).filter((x): x is string => !!x);
   ctx.db
     .query(
-      `INSERT INTO issues (project, number, title, state, assignees, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO issues (project, number, title, state, assignees, author, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(project, number) DO UPDATE SET title = excluded.title, state = excluded.state,
-         assignees = excluded.assignees, updated_at = excluded.updated_at
+         assignees = excluded.assignees, author = excluded.author, updated_at = excluded.updated_at
        WHERE excluded.updated_at >= issues.updated_at`,
     )
-    .run(ctx.project, i.number, sanitizeText(i.title, 200), i.state === "closed" ? "closed" : "open", JSON.stringify(assignees), i.updated_at);
+    .run(ctx.project, i.number, sanitizeText(i.title, 200), i.state === "closed" ? "closed" : "open", JSON.stringify(assignees), teamLogin(ctx.db, i.user), i.updated_at);
 }
 
 export function issueEvents(ctx: GhContext, i: GhIssue): Mapped[] {
@@ -112,12 +113,12 @@ function upsertPull(ctx: GhContext, pr: GhPull, linked: number[]): void {
   const state = pr.merged_at ? "merged" : pr.state === "closed" ? "closed" : "open";
   ctx.db
     .query(
-      `INSERT INTO pulls (project, number, title, branch, state, draft, linked_issues, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO pulls (project, number, title, branch, state, draft, linked_issues, author, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(project, number) DO UPDATE SET title = excluded.title, branch = excluded.branch, state = excluded.state,
-         draft = excluded.draft, linked_issues = excluded.linked_issues, updated_at = excluded.updated_at
+         draft = excluded.draft, linked_issues = excluded.linked_issues, author = excluded.author, updated_at = excluded.updated_at
        WHERE excluded.updated_at >= pulls.updated_at`,
     )
-    .run(ctx.project, pr.number, sanitizeText(pr.title, 200), sanitizeText(pr.head.ref, 200), state, pr.draft ? 1 : 0, JSON.stringify(linked), pr.updated_at);
+    .run(ctx.project, pr.number, sanitizeText(pr.title, 200), sanitizeText(pr.head.ref, 200), state, pr.draft ? 1 : 0, JSON.stringify(linked), teamLogin(ctx.db, pr.user), pr.updated_at);
 }
 
 export function pullEvents(ctx: GhContext, pr: GhPull): Mapped[] {

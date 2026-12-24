@@ -433,7 +433,7 @@ describe("hook end-to-end against a real relay and git repo", () => {
     const s = db.query("SELECT issue, issue_source, branch, status FROM sessions WHERE session_id = ?").get(sid);
     expect(s).toEqual({ issue: 42, issue_source: "branch", branch: "42-login-page", status: "ended" });
     const types = (db.query("SELECT type FROM events WHERE session_id = ? ORDER BY seq").all(sid) as { type: string }[]).map((r) => r.type);
-    expect(types).toEqual(["session.started", "tool.started", "tool.succeeded", "session.idle", "tool.succeeded", "summary.published", "session.idle", "session.ended"]);
+    expect(types).toEqual(["session.started", "context.injected", "tool.started", "tool.succeeded", "session.idle", "tool.succeeded", "summary.published", "session.idle", "session.ended"]);
     const bodies = (db.query("SELECT body FROM events WHERE session_id = ?").all(sid) as { body: string }[]).map((r) => r.body).join("\n");
     expect(bodies).not.toContain(cwd);
     expect(pending()).toHaveLength(0);

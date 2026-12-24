@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Server, ServerWebSocket } from "bun";
 import { EventsPageQuerySchema, PostEventsRequestSchema, type ClientEvent, type StoredEvent } from "@amp/shared";
 import { bearer, identityByToken, type Identity } from "./auth.ts";
+import { contextsFor } from "./context.ts";
 import { HttpError, RateLimiter, error, json, readJson, securityHeaders } from "./http.ts";
 import { applyIssueMapping } from "./rules/issue-mapping.ts";
 import { evaluateThresholds } from "./rules/thresholds.ts";
@@ -65,7 +66,9 @@ export function createApp(opts: { db: Database; now?: () => Date; publish?: (e: 
       const parsed = PostEventsRequestSchema.safeParse(await readJson(req));
       if (!parsed.success) return error(400, "invalid events: " + parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
       const res = ingest(ctx, identity, parsed.data.events as ClientEvent[]);
-      return json({ stored: res.stored, rejected: res.rejected });
+      const connectorUnderstandsContext = url.searchParams.get("context") === "1";
+      const contexts = connectorUnderstandsContext ? { contexts: contextsFor(ctx.db, identity, parsed.data.events.map((e) => e.session_id), ctx.now()) } : {};
+      return json({ stored: res.stored, rejected: res.rejected, ...contexts });
     }
 
     if (url.pathname === "/api/events" && req.method === "GET") {

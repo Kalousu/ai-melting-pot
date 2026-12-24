@@ -1,11 +1,14 @@
 import type { Database } from "bun:sqlite";
-import { CONTEXT_LIMITS, DECISION_LIFETIME_MS, LIMITS, sanitizeText, type Payload, type SessionContext } from "@amp/shared";
+import { CONTEXT_LIMITS, DECISION_LIFETIME_MS, LIMITS, sanitizeText, type Payload, type SessionContext, type TeamState } from "@amp/shared";
 import type { Identity } from "./auth.ts";
 import { ACTIVE_WINDOW_MS } from "./presence.ts";
 import { changedElsewhere } from "./rules/overlaps.ts";
-import { EFFECTIVE_ISSUE } from "./views.ts";
+import { EFFECTIVE_ISSUE, openQuestions } from "./views.ts";
 
 const MAX_SESSIONS_PER_RESPONSE = 10;
+const MAX_ANSWERS = 10;
+const ANSWER_LIFETIME_MS = DECISION_LIFETIME_MS;
+const NO_SESSION = "";
 const OPENED_BY_TEAM = "author IN (SELECT github_login FROM persons WHERE enabled = 1)";
 
 type Session = { session_id: string; project: string; branch: string | null; issue: number | null };
@@ -25,14 +28,23 @@ export function contextsFor(db: Database, identity: Identity, sessionIds: (strin
   }
 }
 
-function sessionContext(db: Database, s: Session, now: Date): SessionContext {
+export function teamState(db: Database, identity: Identity, at: Pick<Session, "project" | "branch" | "issue">, now: Date): TeamState {
+  const { session_id: _, withdrawn_decisions: __, ...state } = sessionContext(db, { ...at, session_id: NO_SESSION }, now, "on request");
+  const open_questions = openQuestions(db, now)
+    .filter((q) => q.project === at.project)
+    .map((q) => ({ question: q.question, by: q.by, to: q.to?.name ?? null, issue: q.issue, at: q.asked_at }));
+  return { ...state, identity: identity.name, open_questions };
+}
+
+function sessionContext(db: Database, s: Session, now: Date, purpose: "hint" | "on request" = "hint"): SessionContext {
   const params: Params = { sid: s.session_id, project: s.project, issue: s.issue };
   return {
     session_id: s.session_id,
     issue: s.issue === null ? null : issueOf(db, s.project, s.issue),
     last_summary: s.issue === null ? null : lastSummary(db, params),
     others: others(db, params, now),
-    decisions: decisions(db, params, now),
+    decisions: decisions(db, params, now, purpose),
+    answers: answers(db, params, now),
     withdrawn_decisions: withdrawnDecisions(db, params, now),
     changed_elsewhere: changedElsewhere(db, s.project, s.branch, now),
   };
@@ -91,7 +103,21 @@ function others(db: Database, params: Params, now: Date): SessionContext["others
   return rows as SessionContext["others"];
 }
 
-function decisions(db: Database, params: Params, now: Date): SessionContext["decisions"] {
+// SQLite never reorders a CROSS JOIN; with a plain JOIN it walks all events here: https://www.sqlite.org/optoverview.html#crossjoin
+function answers(db: Database, params: Params, now: Date): SessionContext["answers"] {
+  const rows = db
+    .query(
+      `SELECT e.id, json_extract(e.body, '$.payload.question') AS question, a.answer, w.name AS by, a.at, e.session_id = $sid AS own, ${EFFECTIVE_ISSUE} AS effective_issue
+       FROM question_answers a CROSS JOIN events e ON e.id = a.question_id LEFT JOIN sessions s ON s.session_id = e.session_id
+         JOIN persons p ON p.github_login = e.person AND p.enabled = 1 JOIN persons w ON w.github_login = a.person AND w.enabled = 1
+       WHERE e.project = $project AND a.at >= $since AND (e.session_id = $sid OR effective_issue = $issue) ORDER BY a.at DESC LIMIT ${MAX_ANSWERS}`,
+    )
+    .all({ ...params, since: new Date(now.getTime() - ANSWER_LIFETIME_MS).toISOString() }) as (Omit<SessionContext["answers"][number], "own"> & { own: number; effective_issue: number | null })[];
+  return rows.map(({ effective_issue: _, own, question, ...r }) => ({ ...r, question: sanitizeText(question, LIMITS.shortText), own: own === 1 }));
+}
+
+function decisions(db: Database, params: Params, now: Date, purpose: "hint" | "on request"): SessionContext["decisions"] {
+  const limit = purpose === "on request" ? CONTEXT_LIMITS.decisionsOnRequest : CONTEXT_LIMITS.decisions;
   const rows = db
     .query(
       `SELECT e.id, e.ts AS at, p.name AS by, ${EFFECTIVE_ISSUE} AS effective_issue, json_extract(e.body, '$.payload') AS payload
@@ -99,7 +125,7 @@ function decisions(db: Database, params: Params, now: Date): SessionContext["dec
          LEFT JOIN decision_status st ON st.decision_id = e.id
        WHERE e.type = 'decision.published' AND e.project = $project AND e.ts >= $since
          AND coalesce(st.valid, 1) = 1 AND (e.session_id != $sid OR st.valid = 1)
-       ORDER BY coalesce(effective_issue = $issue, 0) DESC, e.ts DESC, e.seq DESC LIMIT ${CONTEXT_LIMITS.decisions}`,
+       ORDER BY coalesce(effective_issue = $issue, 0) DESC, e.ts DESC, e.seq DESC LIMIT ${limit}`,
     )
     .all({ ...params, since: new Date(now.getTime() - DECISION_LIFETIME_MS).toISOString() }) as {
     id: string;
@@ -111,7 +137,7 @@ function decisions(db: Database, params: Params, now: Date): SessionContext["dec
   return rows.map(({ id, at, by, effective_issue, payload }) => {
     const p = JSON.parse(payload) as Payload<"decision.published">;
     const files = p.files ?? [];
-    const canBecomeRelevant = files.length > 0 || (effective_issue !== null && effective_issue === params.issue);
+    const canBecomeRelevant = purpose === "on request" || files.length > 0 || (effective_issue !== null && effective_issue === params.issue);
     return {
       id,
       by,
@@ -124,11 +150,12 @@ function decisions(db: Database, params: Params, now: Date): SessionContext["dec
   });
 }
 
+// SQLite never reorders a CROSS JOIN; with a plain JOIN it walks all events here: https://www.sqlite.org/optoverview.html#crossjoin
 function withdrawnDecisions(db: Database, { sid, project }: Params, now: Date): SessionContext["withdrawn_decisions"] {
   const rows = db
     .query(
       `SELECT e.id, json_extract(e.body, '$.payload.title') AS title, coalesce(w.name, st.person) AS by, st.at, e.session_id = $sid AS own
-       FROM decision_status st JOIN events e ON e.id = st.decision_id JOIN persons p ON p.github_login = e.person AND p.enabled = 1
+       FROM decision_status st CROSS JOIN events e ON e.id = st.decision_id JOIN persons p ON p.github_login = e.person AND p.enabled = 1
          LEFT JOIN persons w ON w.github_login = st.person
        WHERE st.valid = 0 AND e.project = $project AND st.at >= $since ORDER BY st.at DESC LIMIT ${CONTEXT_LIMITS.decisions}`,
     )

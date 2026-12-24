@@ -229,6 +229,17 @@ describe("publish_decision (K4, E6)", () => {
   });
 });
 
+describe("ask (#49)", () => {
+  test("becomes question.asked on the session's issue, without home paths or secrets", () => {
+    const asked = (tool_input: object) =>
+      mapHook({ hook_event_name: "PostToolUse", session_id: "s", tool_name: "mcp__amp__ask", tool_use_id: "t", tool_input }, st({}), ctx).events[1]!;
+    const e = asked({ question: "Is /home/someone/key with token=abcdef123456 still used?", to: " Katrin " });
+    expect([e.type, e.issue, e.payload]).toEqual(["question.asked", 42, { question: "Is ~/key with token=[REDACTED] still used?", to: "Katrin" }]);
+    for (const input of [{ question: "Why?" }, { question: "Why?", to: "  " }]) expect(asked(input).payload).toEqual({ question: "Why?" });
+    for (const input of [{}, { question: "q".repeat(5000), to: "t".repeat(500) }]) expect(ClientEventSchema.safeParse(asked(input)).success).toBe(true);
+  });
+});
+
 describe("transcript scan (V3)", () => {
   test("finds failures no hook reported, skips user aborts, reads incrementally", () => {
     const dir = tmp("tr");

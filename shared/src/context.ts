@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { LIMITS } from "./events.ts";
 
-export const CONTEXT_LIMITS = { decisions: 20, others: 15, decisionText: 500, reasonText: 300, summaryText: 400 } as const;
+export const CONTEXT_LIMITS = { decisions: 20, decisionsOnRequest: 100, others: 15, decisionText: 500, reasonText: 300, summaryText: 400 } as const;
 
 const shortText = z.string().max(LIMITS.shortText);
+const longText = z.string().max(LIMITS.longText);
 const issueNumber = z.number().int().positive();
 const time = z.iso.datetime();
 
@@ -44,6 +45,7 @@ export const SessionContextSchema = z.object({
       }),
     )
     .max(CONTEXT_LIMITS.decisions),
+  answers: z.array(z.object({ id: z.uuid(), question: longText, answer: longText, by: shortText, at: time, own: z.boolean() })).default([]),
   withdrawn_decisions: z.array(z.object({ id: z.uuid(), title: shortText, by: shortText, at: z.iso.datetime(), own: z.boolean() })).default([]),
   changed_elsewhere: z
     .array(
@@ -57,3 +59,10 @@ export const SessionContextSchema = z.object({
     .default([]),
 });
 export type SessionContext = z.infer<typeof SessionContextSchema>;
+
+export const TeamStateSchema = SessionContextSchema.omit({ session_id: true, withdrawn_decisions: true }).extend({
+  identity: shortText,
+  decisions: z.array(SessionContextSchema.shape.decisions.element).max(CONTEXT_LIMITS.decisionsOnRequest),
+  open_questions: z.array(z.object({ question: longText, by: shortText, to: shortText.nullable(), issue: issueNumber.nullable(), at: time })),
+});
+export type TeamState = z.infer<typeof TeamStateSchema>;

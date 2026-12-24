@@ -17,10 +17,11 @@ import type { Config } from "../config.ts";
 import { HttpError, error, json, readJson } from "../http.ts";
 import { contextCost, issueMappingRate } from "../maintenance.ts";
 import { presence } from "../presence.ts";
-import { closedIssues, currentDecisions, issueDetail, openIssues, sessionDetail } from "../views.ts";
+import { closedIssues, currentDecisions, issueDetail, openIssues, openQuestions, sessionDetail } from "../views.ts";
 import { setDecisionValid } from "../rules/decisions.ts";
+import { answerQuestion } from "../rules/questions.ts";
 import { assignIssueManually } from "../rules/issue-mapping.ts";
-import type { DashboardServerMessage } from "@amp/shared";
+import { MAX_ANSWER_CHARS, type DashboardServerMessage } from "@amp/shared";
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export type StaticAssets = { html: string; js: string; css: string; fonts?: Record<string, Uint8Array<ArrayBuffer>> };
@@ -170,6 +171,22 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       if (!b.success) return error(400, "invalid");
       const events = setDecisionValid(db, oneDecision[1]!, b.data.valid, person.github_login, app.ctx.now());
       if (events === "unknown decision") return error(404, events);
+      app.ingest(app.ctx, null, events, person.github_login);
+      return json({ ok: true });
+    }
+    if (p === "/api/questions" && req.method === "GET") {
+      me(req);
+      return json(openQuestions(db, app.ctx.now()));
+    }
+    const oneQuestion = /^\/api\/questions\/([0-9a-f-]{36})\/answer$/.exec(p);
+    if (oneQuestion && req.method === "POST") {
+      sameOrigin(req);
+      const person = me(req);
+      const b = z.strictObject({ answer: z.string().trim().min(1).max(MAX_ANSWER_CHARS) }).safeParse(await readJson(req, 8 * 1024));
+      if (!b.success) return error(400, `answer: 1 to ${MAX_ANSWER_CHARS} characters`);
+      const events = answerQuestion(db, oneQuestion[1]!, b.data.answer, person.github_login, app.ctx.now());
+      if (events === "unknown question") return error(404, events);
+      if (events === "already answered") return error(409, events);
       app.ingest(app.ctx, null, events, person.github_login);
       return json({ ok: true });
     }

@@ -96,6 +96,24 @@ export type ClosedIssueRow = Pick<IssueRow, "project" | "number" | "title" | "as
 
 export const DECISION_LIFETIME_MS = 30 * 86400_000;
 
+export const MAX_ANSWER_CHARS = 1000;
+export const QUESTION_LIFETIME_MS = 14 * 86400_000;
+
+export type QuestionInfo = {
+  id: string;
+  asked_at: IsoTime;
+  question: string;
+  by: string;
+  identity: string;
+  session_id: string;
+  project: string;
+  issue: number | null;
+  issue_title: string | null;
+  to: { login: GithubLogin | null; name: string } | null;
+  answer: { text: string; by: string; at: IsoTime } | null;
+  answer_reaches: "session" | "issue" | "nobody";
+};
+
 export type Decision = Extract<StoredEvent, { type: "decision.published" }>;
 export type Withdrawn = { by: string; at: IsoTime };
 export type DecisionWithStatus = Decision & { withdrawn: Withdrawn | null };
@@ -114,6 +132,7 @@ export type IssueDetail = ToolStats &
     sessions: SessionInfo[];
     pulls: PullInfo[];
     decisions: DecisionWithStatus[];
+    questions: QuestionInfo[];
     overlaps: Overlap[];
   };
 
@@ -123,5 +142,6 @@ export type SessionDetail = ToolStats &
     issue_title: string | null;
     summaries: Extract<StoredEvent, { type: "summary.published" }>[];
     decisions: DecisionWithStatus[];
+    questions: QuestionInfo[];
     alert: { event: Extract<StoredEvent, { type: "alert.threshold" }>; failures: Extract<StoredEvent, { type: "tool.failed" }>[] } | null;
   };

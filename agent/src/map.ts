@@ -19,6 +19,8 @@ export type MapResult = { events: ClientEvent[]; output?: Record<string, unknown
 
 export const SUMMARY_TOOL = "mcp__amp__publish_summary";
 export const DECISION_TOOL = "mcp__amp__publish_decision";
+export const ASK_TOOL = "mcp__amp__ask";
+export const STATE_TOOL = "mcp__amp__get_state";
 const WORK_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "PowerShell"]);
 export const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
 const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
@@ -204,6 +206,7 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
           ...(files.length ? { files } : {}),
         });
       }
+      if (tool === ASK_TOOL) push("question.asked", { question: clean(i.question), ...(str(i.to)?.trim() ? { to: clean(str(i.to)!.trim(), LIMITS.shortText) } : {}) });
       break;
     }
     case "PostToolUseFailure": {

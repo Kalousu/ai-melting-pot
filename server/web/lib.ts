@@ -1,4 +1,4 @@
-import { DECISION_LIFETIME_MS, STALE_AFTER_MS, type ClosedIssueRow, type Decision, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type SessionDetail, type StoredEvent, type Withdrawn } from "@amp/shared";
+import { DECISION_LIFETIME_MS, STALE_AFTER_MS, type ClosedIssueRow, type Decision, type IssueDetail, type IssueRow, type PresenceRow, type PullInfo, type QuestionInfo, type SessionDetail, type StoredEvent, type Withdrawn } from "@amp/shared";
 
 export type Issue = { number: number; title: string; state: string; assignees: string[] };
 
@@ -211,6 +211,12 @@ export const duration = (iso: string, now = Date.now()): string => relTime(iso, 
 export function validFor(publishedAt: string, now = Date.now()): string {
   const days = Math.ceil((Date.parse(publishedAt) + DECISION_LIFETIME_MS - now) / 86400_000);
   return days <= 0 ? "abgelaufen" : days === 1 ? "gilt noch 1 Tag" : `gilt noch ${days} Tage`;
+}
+
+export function answerReachesText(q: Pick<QuestionInfo, "answer_reaches" | "issue">): string {
+  if (q.answer_reaches === "session") return "Der Agent bekommt die Antwort beim nächsten Schritt.";
+  if (q.answer_reaches === "issue") return `Die Sitzung ist beendet. Die nächste Sitzung an #${q.issue} bekommt die Antwort.`;
+  return "Die Sitzung ist beendet und gehört zu keinem Issue. Die Antwort steht dann nur hier im Dashboard.";
 }
 
 export function withdrawnIn(events: StoredEvent[]): Map<string, Withdrawn> {

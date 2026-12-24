@@ -4,6 +4,7 @@ import { z } from "zod";
 import { LIMITS } from "@amp/shared";
 import { loadConfig } from "./config.ts";
 import { repoInfo } from "./git.ts";
+import { TEAM_RULES } from "./rules.ts";
 import { VERSION } from "./version.ts";
 
 // Claude Code sets CLAUDE_PROJECT_DIR for the MCP servers it starts: https://code.claude.com/docs/en/mcp
@@ -52,8 +53,13 @@ function registerTeamTools(server: McpServer): void {
   );
 }
 
+export function createServer(dir?: string): McpServer {
+  const connected = teamToolsOffered(dir);
+  const server = new McpServer({ name: "amp", version: VERSION ?? "clone" }, connected ? { instructions: TEAM_RULES } : {});
+  if (connected) registerTeamTools(server);
+  return server;
+}
+
 export async function runMcp(): Promise<void> {
-  const server = new McpServer({ name: "amp", version: VERSION ?? "clone" });
-  if (teamToolsOffered()) registerTeamTools(server);
-  await server.connect(new StdioServerTransport());
+  await createServer().connect(new StdioServerTransport());
 }

@@ -98,7 +98,8 @@ Rules:
   `gh pr list --author @me --draft`).
 
 ## Team dashboard (this repo is the trial's team repo)
-Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
+The connector brings its own rules (`agent/src/rules.ts`, ADR 0006). They are repeated here,
+adapted to this repo, until everyone has the connector version that contains them (#60):
 - Branches: name every new branch `<issue-number>-<short-title>`, e.g. `42-login-page`.
   If the task belongs to an issue, check the current branch before your first change.
   On `main` or on another issue's branch, create the issue branch from `main` first,
@@ -142,8 +143,8 @@ Rules for agents from docs/team-repo-claude-md.md, adapted to this repo:
 ## Git and commits
 - Commit on your own at every complete, working checkpoint (tests green,
   doc finished, ADR written), so the team can revert to it. Never commit
-  half-finished or broken states. Push without asking, but bundled: when the task
-  is finished or at handover, not after every commit.
+  half-finished or broken states. Push the issue branch right after every commit,
+  without asking, so that others and their agents can see that version.
 - Branch per issue: `<issue-number>-<short-title>`; PR with "Closes #<n>".
 - Keep the repo tidy (team preference): bundle small related fixes of one
   area (e.g. dashboard, connector, docs) into one PR instead of one PR each.

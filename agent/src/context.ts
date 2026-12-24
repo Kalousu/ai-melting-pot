@@ -96,6 +96,12 @@ function shownFiles(files: string[]): string {
 
 type Entry = { key: string; text: string };
 
+function outdatedBy(key: string): string[] {
+  const [kind, id] = key.split(":");
+  if (kind === "withdrawn") return [`decision:${id}`, `decision-title:${id}`];
+  return kind === "decision" || kind === "decision-title" ? [`withdrawn:${id}`] : [];
+}
+
 export function composeNote(c: SessionContext, before: Delivered, { branch: ownBranch, touches }: Pick<Moment, "branch" | "touches">): { note: Note | null; after: Delivered } {
   const known = new Set(before.keys);
   const isNew = (e: Entry) => !known.has(e.key);
@@ -115,6 +121,9 @@ export function composeNote(c: SessionContext, before: Delivered, { branch: ownB
     const branch = o.branch ? `, ${shownBranch(o.branch)}` : "";
     line({ key: `same-issue:${o.person}#${o.issue}`, text: `Also working on #${o.issue}: ${inline(o.person)} (${inline(o.identity)})${branch}, last active ${minute(o.last_seen)}.` });
   }
+
+  const nowWithdrawn = c.withdrawn_decisions.filter((d) => d.own || known.has(`decision:${d.id}`) || known.has(`decision-title:${d.id}`));
+  for (const d of nowWithdrawn) line({ key: `withdrawn:${d.id}`, text: `The decision ${quoted(d.title)} no longer applies. ${inline(d.by)} withdrew it on ${day(d.at)}.` });
 
   for (const b of c.changed_elsewhere.filter((b) => b.branch !== ownBranch)) {
     for (const f of b.files.filter((f) => touches(f.path))) line({ key: `overlap:${b.branch}:${f.path}`, text: overlapLine(b, f) });
@@ -166,7 +175,9 @@ export function composeNote(c: SessionContext, before: Delivered, { branch: ownB
     }
   }
   if (leftOut) text += `\n${footer(leftOut)}`;
-  const keys = [...before.keys, ...lines.flatMap((l) => l.entries.map((e) => e.key)), ...otherDecisions.slice(MAX_TITLES).map((e) => e.key)];
+  const told = [...lines.flatMap((l) => l.entries.map((e) => e.key)), ...otherDecisions.slice(MAX_TITLES).map((e) => e.key)];
+  const outdated = new Set(told.flatMap(outdatedBy));
+  const keys = [...before.keys.filter((k) => !outdated.has(k)), ...told];
   return { note: entries ? { text, entries } : null, after: { keys, overviewDue: false } };
 }
 

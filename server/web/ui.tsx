@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Decision, SessionInfo, StoredEvent } from "@amp/shared";
-import { duration, loadErrorText, parseIssueInput, type Issue } from "./lib.ts";
+import type { Decision, SessionInfo, StoredEvent, Withdrawn } from "@amp/shared";
+import { duration, loadErrorText, relTime, parseIssueInput, type Issue } from "./lib.ts";
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
@@ -67,11 +67,19 @@ export function Summary({ e, meta }: { e: Extract<StoredEvent, { type: "summary.
   );
 }
 
-export function DecisionCard({ e, meta }: { e: Decision; meta?: ReactNode }) {
+export function DecisionCard({ e, meta, withdrawn, action }: { e: Decision; meta?: ReactNode; withdrawn: Withdrawn | null; action?: ReactNode }) {
   const { title, decision, reason, alternatives, files } = e.payload;
   return (
-    <div className="decision">
-      {meta && <div className="meta">{meta}</div>}
+    <div className={withdrawn ? "decision withdrawn" : "decision"}>
+      <div className="d-head">
+        {meta && <div className="meta">{meta}</div>}
+        {action}
+      </div>
+      {withdrawn && (
+        <p className="gone">
+          Gilt nicht mehr · {withdrawn.by} · {relTime(withdrawn.at)}
+        </p>
+      )}
       <h3>{title}</h3>
       <p>{decision}</p>
       <dl>

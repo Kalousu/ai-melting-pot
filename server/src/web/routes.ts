@@ -17,7 +17,8 @@ import type { Config } from "../config.ts";
 import { HttpError, error, json, readJson } from "../http.ts";
 import { contextCost, issueMappingRate } from "../maintenance.ts";
 import { presence } from "../presence.ts";
-import { closedIssues, issueDetail, openIssues, sessionDetail } from "../views.ts";
+import { closedIssues, currentDecisions, issueDetail, openIssues, sessionDetail } from "../views.ts";
+import { setDecisionValid } from "../rules/decisions.ts";
 import { assignIssueManually } from "../rules/issue-mapping.ts";
 import type { DashboardServerMessage } from "@amp/shared";
 
@@ -156,6 +157,21 @@ export function dashboardRoutes(app: App, cfg: Config, assets: () => StaticAsset
       me(req);
       const d = sessionDetail(db, oneSession[1]!, withTools, app.ctx.now());
       return d ? json(d) : error(404, "unknown session");
+    }
+    if (p === "/api/decisions" && req.method === "GET") {
+      me(req);
+      return json(currentDecisions(db, app.ctx.now()));
+    }
+    const oneDecision = /^\/api\/decisions\/([0-9a-f-]{36})\/valid$/.exec(p);
+    if (oneDecision && req.method === "POST") {
+      sameOrigin(req);
+      const person = me(req);
+      const b = z.strictObject({ valid: z.boolean() }).safeParse(await readJson(req, 1024));
+      if (!b.success) return error(400, "invalid");
+      const events = setDecisionValid(db, oneDecision[1]!, b.data.valid, person.github_login, app.ctx.now());
+      if (events === "unknown decision") return error(404, events);
+      app.ingest(app.ctx, null, events, person.github_login);
+      return json({ ok: true });
     }
     if (p === "/api/visit" && req.method === "POST") {
       sameOrigin(req);

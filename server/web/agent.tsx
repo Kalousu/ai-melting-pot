@@ -80,7 +80,7 @@ export function Agent({ id, me, live, onAssigned }: { id: string; me: string; li
             <section className="glass card" aria-label="Entscheidungen">
               <h2>Entscheidungen dieser Sitzung</h2>
               {d.decisions.map((e) => (
-                <DecisionCard key={e.seq} e={e} meta={when(e.ts)} />
+                <DecisionCard key={e.seq} e={e} withdrawn={e.withdrawn} meta={when(e.ts)} />
               ))}
             </section>
           )}

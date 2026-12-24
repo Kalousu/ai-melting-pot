@@ -94,7 +94,12 @@ export type ClosedIssueRow = Pick<IssueRow, "project" | "number" | "title" | "as
   pull: PullInfo | null;
 };
 
+export const DECISION_LIFETIME_MS = 30 * 86400_000;
+
 export type Decision = Extract<StoredEvent, { type: "decision.published" }>;
+export type Withdrawn = { by: string; at: IsoTime };
+export type DecisionWithStatus = Decision & { withdrawn: Withdrawn | null };
+export type CurrentDecision = DecisionWithStatus & { by: string; effective_issue: number | null; issue_title: string | null };
 
 export type ToolStats = { calls: number; failures: number; files: { path: string; edits: number }[] };
 export type Timeline = { events: StoredEvent[]; truncated: boolean };
@@ -108,7 +113,7 @@ export type IssueDetail = ToolStats &
     last_activity: IsoTime | null;
     sessions: SessionInfo[];
     pulls: PullInfo[];
-    decisions: Decision[];
+    decisions: DecisionWithStatus[];
     overlaps: Overlap[];
   };
 
@@ -117,6 +122,6 @@ export type SessionDetail = ToolStats &
     session: SessionInfo;
     issue_title: string | null;
     summaries: Extract<StoredEvent, { type: "summary.published" }>[];
-    decisions: Decision[];
+    decisions: DecisionWithStatus[];
     alert: { event: Extract<StoredEvent, { type: "alert.threshold" }>; failures: Extract<StoredEvent, { type: "tool.failed" }>[] } | null;
   };

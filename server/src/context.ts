@@ -1,12 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { CONTEXT_LIMITS, LIMITS, sanitizeText, type Payload, type SessionContext } from "@amp/shared";
+import { CONTEXT_LIMITS, DECISION_LIFETIME_MS, LIMITS, sanitizeText, type Payload, type SessionContext } from "@amp/shared";
 import type { Identity } from "./auth.ts";
 import { ACTIVE_WINDOW_MS } from "./presence.ts";
 import { changedElsewhere } from "./rules/overlaps.ts";
 import { EFFECTIVE_ISSUE } from "./views.ts";
 
 const MAX_SESSIONS_PER_RESPONSE = 10;
-const OTHER_DECISIONS_WINDOW_MS = 30 * 86400_000;
 const OPENED_BY_TEAM = "author IN (SELECT github_login FROM persons WHERE enabled = 1)";
 
 type Session = { session_id: string; project: string; branch: string | null; issue: number | null };
@@ -34,6 +33,7 @@ function sessionContext(db: Database, s: Session, now: Date): SessionContext {
     last_summary: s.issue === null ? null : lastSummary(db, params),
     others: others(db, params, now),
     decisions: decisions(db, params, now),
+    withdrawn_decisions: withdrawnDecisions(db, params, now),
     changed_elsewhere: changedElsewhere(db, s.project, s.branch, now),
   };
 }
@@ -96,11 +96,12 @@ function decisions(db: Database, params: Params, now: Date): SessionContext["dec
     .query(
       `SELECT e.id, e.ts AS at, p.name AS by, ${EFFECTIVE_ISSUE} AS effective_issue, json_extract(e.body, '$.payload') AS payload
        FROM events e LEFT JOIN sessions s ON s.session_id = e.session_id JOIN persons p ON p.github_login = e.person AND p.enabled = 1
-       WHERE e.type = 'decision.published' AND e.project = $project AND e.session_id != $sid
-         AND (e.ts >= $since OR effective_issue = $issue)
+         LEFT JOIN decision_status st ON st.decision_id = e.id
+       WHERE e.type = 'decision.published' AND e.project = $project AND e.ts >= $since
+         AND coalesce(st.valid, 1) = 1 AND (e.session_id != $sid OR st.valid = 1)
        ORDER BY coalesce(effective_issue = $issue, 0) DESC, e.ts DESC, e.seq DESC LIMIT ${CONTEXT_LIMITS.decisions}`,
     )
-    .all({ ...params, since: new Date(now.getTime() - OTHER_DECISIONS_WINDOW_MS).toISOString() }) as {
+    .all({ ...params, since: new Date(now.getTime() - DECISION_LIFETIME_MS).toISOString() }) as {
     id: string;
     at: string;
     by: string;
@@ -121,4 +122,16 @@ function decisions(db: Database, params: Params, now: Date): SessionContext["dec
       text: canBecomeRelevant ? { decision: sanitizeText(p.decision, CONTEXT_LIMITS.decisionText), reason: sanitizeText(p.reason, CONTEXT_LIMITS.reasonText) } : null,
     };
   });
+}
+
+function withdrawnDecisions(db: Database, { sid, project }: Params, now: Date): SessionContext["withdrawn_decisions"] {
+  const rows = db
+    .query(
+      `SELECT e.id, json_extract(e.body, '$.payload.title') AS title, coalesce(w.name, st.person) AS by, st.at, e.session_id = $sid AS own
+       FROM decision_status st JOIN events e ON e.id = st.decision_id JOIN persons p ON p.github_login = e.person AND p.enabled = 1
+         LEFT JOIN persons w ON w.github_login = st.person
+       WHERE st.valid = 0 AND e.project = $project AND st.at >= $since ORDER BY st.at DESC LIMIT ${CONTEXT_LIMITS.decisions}`,
+    )
+    .all({ sid: sid!, project: project!, since: new Date(now.getTime() - DECISION_LIFETIME_MS).toISOString() }) as (Omit<SessionContext["withdrawn_decisions"][number], "own"> & { own: number })[];
+  return rows.map((r) => ({ ...r, title: sanitizeText(r.title, LIMITS.shortText), own: r.own === 1 }));
 }

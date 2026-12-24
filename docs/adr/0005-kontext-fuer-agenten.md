@@ -58,3 +58,16 @@ Kleine Stichprobe mit einem Modell; der Probelauf muss zeigen, ob es im Alltag t
 
 - Windows, `install --dev`, das Live-Relay und Cloud-Sitzungen (#56).
 - Dateien, die ein Agent neu anlegt oder nur über ein Skript ändert: Dort gibt es kein Lesen, bei dem der Hinweis käme.
+
+## Nachtrag (24.12.2026, Kevin, #59): Entscheidungen zurückziehen
+
+**Problem:** Eine überholte oder belanglose Entscheidung ging weiter an alle Agenten, beim selben Issue sogar ohne Zeitgrenze.
+
+1. **Ablauf:** Jede Entscheidung gilt 30 Tage, auch beim selben Issue. Was dauerhaft gelten soll, gehört in die `CLAUDE.md`. Bei Widerspruch gilt die `CLAUDE.md`.
+2. **„Gilt nicht mehr“:** Das Dashboard listet die Entscheidungen der letzten 30 Tage. Jede freigeschaltete Person kann eine zurückziehen und das rückgängig machen. Name und Zeit bleiben sichtbar, gelöscht wird nichts. Agenten können das nicht: Das Relay nimmt `decision.withdrawn` und `decision.restored` nur aus dem angemeldeten Dashboard an.
+3. **Laufende Sitzungen** erfahren beim nächsten Schritt, dass die Entscheidung nicht mehr gilt, aber nur, wenn sie sie kennen: weil sie sie bekommen oder selbst gemeldet haben. Neue Sitzungen bekommen sie gar nicht erst.
+4. **Bewusst nicht gebaut:** ein Eingabefeld für eigene Entscheidungen (man sagt es dem eigenen Agenten), eine Ansicht der Regeln, jede Verbindung zur `CLAUDE.md`.
+
+Geprüft mit Claude Code 2.1.358 (Haiku), eine Entscheidung „Funktionsnamen auf Deutsch“ und danach der Auftrag, eine Funktion zu schreiben: Gilt sie noch, ist der Name deutsch (2 von 2). Wird sie zwischen zwei Aufträgen zurückgezogen, ist er englisch (2 von 2).
+
+**Zum Restrisiko „Kommentare von Fremden“:** Seit dem 24.12.2026 dürfen auf GitHub nur Personen mit Schreibrechten im Repo kommentieren, Issues oder PRs anlegen (Interaction Limit, Entscheidung Kevin). GitHub begrenzt das auf sechs Monate, es endet am **24.06.2027** und muss dann erneuert werden. Teammitglieder brauchen deshalb Schreibrechte im Repo.

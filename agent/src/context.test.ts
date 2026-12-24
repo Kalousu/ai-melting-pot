@@ -6,6 +6,7 @@ import { CONTEXT_LIMITS, SessionContextSchema, type SessionContext } from "@amp/
 import { addPerson, createIdentity } from "../../server/src/auth.ts";
 import { createApp } from "../../server/src/app.ts";
 import { openDb } from "../../server/src/db.ts";
+import { setDecisionValid } from "../../server/src/rules/decisions.ts";
 import { saveConfig, saveToken } from "./config.ts";
 import { MAX_NOTE_CHARS, composeNote, storeContexts, takeNote, type Delivered } from "./context.ts";
 import { runHook } from "./hook.ts";
@@ -32,6 +33,7 @@ const context = (over: Partial<SessionContext> = {}): SessionContext => ({
   others: [],
   decisions: [],
   changed_elsewhere: [],
+  withdrawn_decisions: [],
   ...over,
 });
 
@@ -99,6 +101,32 @@ describe("note for the agent (A5, #47)", () => {
       "api/cart.ts is also changed on branch spike by Tom, not merged yet. That version is not pushed yet.",
     ]);
     expect(composeNote(c, opened.after, opens("api/cart.ts")).note).toBeNull();
+  });
+
+  test("a withdrawn decision is reported only to those who know it, every time it changes (#59)", () => {
+    const d = decision(1);
+    const applies = context({ decisions: [d] });
+    const gone = (own = false) => context({ withdrawn_decisions: [{ id: d.id, title: d.title, by: "Kevin", at: AT, own }] });
+    expect(composeNote(gone(), composeNote(context(), fresh(), never).after, never).note).toBeNull();
+
+    let state = composeNote(applies, fresh(), never).after;
+    const tell = (c: SessionContext) => {
+      const r = composeNote(c, state, never);
+      state = r.after;
+      return r.note?.text.split("\n").slice(1) ?? [];
+    };
+    for (let i = 0; i < 2; i++) {
+      expect(tell(gone())).toEqual([`The decision "Title 1" no longer applies. Kevin withdrew it on 2026-12-24.`]);
+      expect(tell(gone())).toEqual([]);
+      expect(tell(applies)).toEqual([expect.stringContaining("Title 1")]);
+      expect(tell(applies)).toEqual([]);
+    }
+
+    state = composeNote(context(), fresh(), never).after;
+    expect(tell(gone(true))).toHaveLength(1);
+    expect(tell(gone(true))).toEqual([]);
+    expect(tell(applies)).toHaveLength(1);
+    expect(tell(gone(true))).toHaveLength(1);
   });
 
   test("a branch name that a shell would execute is not repeated", () => {
@@ -251,6 +279,23 @@ describe("end-to-end: relay, two people, real hooks", () => {
     await b.hook("SessionStart", { source: "startup" });
     expect((await b.hook("PreToolUse", b.tool("Read", "api/cart.ts"))).additionalContext).toContain("api/cart.ts is also changed on branch 46-prices by Katrin for #46, 1 edit, not merged yet. That version is not pushed yet.");
     expect(await b.hook("PreToolUse", b.tool("Edit", "api/cart.ts"))).toEqual({});
+  });
+
+  test("withdrawing a decision reaches the running agent that knows it and the one that made it (#59)", async () => {
+    const a = agent("katrin", "46-prices");
+    const b = agent("kevin", "47-cart");
+    await a.hook("SessionStart", { source: "startup" });
+    await b.hook("SessionStart", { source: "startup" });
+    await a.hook("PostToolUse", publish(["api/cart.ts"]));
+    await b.hook("PreToolUse", b.tool("Read", "api/cart.ts"));
+    const { id } = db.query("SELECT id FROM events WHERE type = 'decision.published'").get() as { id: string };
+    setDecisionValid(db, id, false, "kalousu", new Date());
+    for (const x of [a, b]) {
+      expect((await x.hook("PreToolUse", x.tool("Read", "other.ts"))).additionalContext).toContain('The decision "Prices in cents" no longer applies. Kevin withdrew it on');
+      expect(await x.hook("PreToolUse", x.tool("Read", "other.ts"))).toEqual({});
+    }
+    const late = agent("kevin", "49-late");
+    expect((await late.hook("SessionStart", { source: "startup" })).additionalContext).not.toContain("Prices in cents");
   });
 
   test("a slow relay costs no waiting: the answer comes with the next hook", async () => {

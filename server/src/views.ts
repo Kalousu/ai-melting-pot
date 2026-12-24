@@ -1,9 +1,12 @@
 import type { Database } from "bun:sqlite";
 import {
   CLOSED_WINDOW_MS,
+  DECISION_LIFETIME_MS,
   STALE_AFTER_MS,
   type ClosedIssueRow,
+  type CurrentDecision,
   type Decision,
+  type DecisionWithStatus,
   type IssueDetail,
   type IssueRow,
   type PullInfo,
@@ -21,6 +24,7 @@ const MAX_TIMELINE = 200;
 const MAX_FILES = 50;
 const MAX_SESSIONS = 20;
 const MAX_DECISIONS = 20;
+const MAX_CURRENT_DECISIONS = 200;
 const LATE_ARRIVALS_COVERED = 50;
 
 type SessionRow = Omit<SessionInfo, "status"> & { status: string; needs_help: number };
@@ -147,11 +151,32 @@ function timeline(db: Database, from: string, params: Params, hidden: string[]):
   return { events: rows.slice(0, MAX_TIMELINE).map(rowToEvent), truncated: rows.length > MAX_TIMELINE };
 }
 
-function decisions(db: Database, from: string, params: Params): Decision[] {
+type DecisionRow = EventRow & { withdrawn_at: string | null; withdrawn_by: string | null };
+const DECISION_COLUMNS = "e.seq, e.body, e.identity, e.person, e.critical, st.at AS withdrawn_at, coalesce(w.name, st.person) AS withdrawn_by";
+const DECISION_STATUS = "LEFT JOIN decision_status st ON st.decision_id = e.id AND st.valid = 0 LEFT JOIN persons w ON w.github_login = st.person";
+
+const toDecision = (r: DecisionRow): DecisionWithStatus => ({
+  ...(rowToEvent(r) as Decision),
+  withdrawn: r.withdrawn_at && r.withdrawn_by ? { by: r.withdrawn_by, at: r.withdrawn_at } : null,
+});
+
+function decisions(db: Database, from: string, params: Params): DecisionWithStatus[] {
   const rows = db
-    .query(`${from} SELECT e.seq, e.body, e.identity, e.person, e.critical FROM scope e WHERE e.type = 'decision.published' ORDER BY e.ts DESC, e.seq DESC LIMIT ${MAX_DECISIONS}`)
-    .all(params) as EventRow[];
-  return rows.map(rowToEvent).filter((e) => e.type === "decision.published");
+    .query(`${from} SELECT ${DECISION_COLUMNS} FROM scope e ${DECISION_STATUS} WHERE e.type = 'decision.published' ORDER BY e.ts DESC, e.seq DESC LIMIT ${MAX_DECISIONS}`)
+    .all(params) as DecisionRow[];
+  return rows.map(toDecision);
+}
+
+export function currentDecisions(db: Database, now = new Date()): CurrentDecision[] {
+  const rows = db
+    .query(
+      `SELECT ${DECISION_COLUMNS}, p.name AS by, ${EFFECTIVE_ISSUE} AS effective_issue,
+         (SELECT title FROM issues i WHERE i.project = e.project AND i.number = ${EFFECTIVE_ISSUE}) AS issue_title
+       FROM events e LEFT JOIN sessions s ON s.session_id = e.session_id JOIN persons p ON p.github_login = e.person AND p.enabled = 1 ${DECISION_STATUS}
+       WHERE e.type = 'decision.published' AND e.ts >= ? ORDER BY e.ts DESC, e.seq DESC LIMIT ${MAX_CURRENT_DECISIONS}`,
+    )
+    .all(new Date(now.getTime() - DECISION_LIFETIME_MS).toISOString()) as (DecisionRow & Pick<CurrentDecision, "by" | "effective_issue" | "issue_title">)[];
+  return rows.map((r) => ({ ...toDecision(r), by: r.by, effective_issue: r.effective_issue, issue_title: r.issue_title }));
 }
 
 // SQLite never reorders a CROSS JOIN; with a plain JOIN it walks all events here: https://www.sqlite.org/optoverview.html#crossjoin

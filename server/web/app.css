@@ -253,6 +253,11 @@ input[aria-invalid="true"] { border-color: var(--pink); }
 .summary .parts p { margin: 0; overflow-wrap: anywhere; }
 .decision { margin: 12px 0; padding: 14px 16px; border-radius: 14px; background: rgba(79, 53, 239, 0.1); border: 1px solid var(--line); border-left: 3px solid var(--indigo-text); }
 .decision .meta { font: 12.5px var(--mono); color: var(--text-3); margin-bottom: 8px; }
+.decision .d-head { display: flex; align-items: flex-start; gap: 12px; }
+.decision .d-head .meta { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.decision .gone { color: var(--text-2); font-weight: 600; }
+.decision.withdrawn { background: none; border-left-color: var(--line); }
+.decision.withdrawn h3, .decision.withdrawn .gone ~ p, .decision.withdrawn dd { text-decoration: line-through; color: var(--text-3); }
 .decision h3 { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .decision p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .decision dl { margin: 10px 0 0; font-size: 14px; }

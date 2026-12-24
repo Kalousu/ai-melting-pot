@@ -238,7 +238,7 @@ function Detail({ n, names, live }: { n: number; names: Map<string, string>; liv
         <section aria-label="Entscheidungen">
           <h3 className="caps">Entscheidungen</h3>
           {d.decisions.map((e) => (
-            <DecisionCard key={e.seq} e={e} meta={<><Actor e={e} /> · {relTime(e.ts)}</>} />
+            <DecisionCard key={e.seq} e={e} withdrawn={e.withdrawn} meta={<><Actor e={e} /> · {relTime(e.ts)}</>} />
           ))}
         </section>
       )}

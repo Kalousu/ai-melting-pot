@@ -10,6 +10,7 @@ export function prune(db: Database, retentionDays: number, now = new Date()): { 
   // SQLite can hand out the highest rowid again after a delete, so the newest event stays: https://www.sqlite.org/autoinc.html
   const events = db.query("DELETE FROM events WHERE ts < ? AND seq < (SELECT max(seq) FROM events)").run(cutoff).changes;
   const sessions = db.query("DELETE FROM sessions WHERE last_seen < ?").run(cutoff).changes;
+  db.run("DELETE FROM decision_status WHERE decision_id NOT IN (SELECT id FROM events WHERE type = 'decision.published')");
   return { events, sessions, webSessions };
 }
 

@@ -2,14 +2,15 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ClientEventSchema } from "@amp/shared";
 import { addPerson, createIdentity } from "../../server/src/auth.ts";
 import { createApp } from "../../server/src/app.ts";
 import { openDb } from "../../server/src/db.ts";
 import { buildDev, buildRelease, releaseVersions } from "./build.ts";
 import { loadConfig, saveConfig, saveToken } from "./config.ts";
 import { runHook } from "./hook.ts";
-import { HOOK_EVENTS, SUMMARY_PERMISSION, hookCommand, hooksStatus, isOurs, launcherPath, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
-import { summaryToolOffered } from "./mcp.ts";
+import { HOOK_EVENTS, TOOL_PERMISSIONS, hookCommand, hooksStatus, isOurs, launcherPath, withOurHooks, withoutOurHooks, install, uninstall } from "./install.ts";
+import { teamToolsOffered } from "./mcp.ts";
 import { SUMMARY_REASON, mapHook, safePath, scrubPaths } from "./map.ts";
 import { backgroundFlush, backgroundFlushRunning, enqueue, flush, pending, spawnBackgroundFlush } from "./outbox.ts";
 import { emptyState, type SessionState } from "./state.ts";
@@ -194,6 +195,40 @@ describe("Stop hook requires a summary (E14, V6)", () => {
     const r = mapHook({ hook_event_name: "UserPromptSubmit", session_id: "s", prompt: "next" }, st({ work_since_prompt: 3, summary_since_prompt: true }), ctx);
     expect(r.state.summary_since_prompt).toBe(false);
     expect(r.state.work_since_prompt).toBe(0);
+  });
+});
+
+describe("publish_decision (K4, E6)", () => {
+  const decide = (tool_input: object) =>
+    mapHook({ hook_event_name: "PostToolUse", session_id: "s", tool_name: "mcp__amp__publish_decision", tool_use_id: "t", tool_input }, st({ work_since_prompt: 1 }), ctx);
+
+  test("via PostToolUse becomes decision.published on the session's issue, without home paths or secrets", () => {
+    const r = decide({
+      title: "Login only via GitHub",
+      decision: "No own passwords, see /work/repo/src/auth",
+      reason: "Nobody wants to store them; token=abcdef123456 was in /home/someone/notes",
+      alternatives: "Magic link",
+      files: ["src/auth/github.ts", "/work/repo/src/auth/session.ts", "./src/auth/github.ts"],
+    });
+    expect(r.events.map((e) => [e.type, e.issue])).toEqual([["tool.succeeded", 42], ["decision.published", 42]]);
+    expect(r.events[1]!.payload).toEqual({
+      title: "Login only via GitHub",
+      decision: "No own passwords, see ./src/auth",
+      reason: "Nobody wants to store them; token=[REDACTED] was in ~/notes",
+      alternatives: "Magic link",
+      files: ["src/auth/github.ts", "src/auth/session.ts"],
+    });
+    for (const e of r.events) expect(ClientEventSchema.safeParse(e).success).toBe(true);
+    expect(r.state.summary_since_prompt).toBe(false); // a decision is no summary
+  });
+
+  test("files outside the repo are left out, however they are written; odd input stays valid", () => {
+    const files = ["/home/someone/.ssh/id_rsa", "../other/secret.ts", "src/../../other/x.ts", "~/notes.md", "", 7, "a.ts"];
+    expect((decide({ title: "t", decision: "d", reason: "r", files }).events[1]!.payload as { files: string[] }).files).toEqual(["a.ts"]);
+    for (const input of [{}, { title: "x".repeat(500), decision: "d".repeat(5000), reason: "r", files: Array.from({ length: 50 }, (_, i) => `f${i}.ts`) }]) {
+      expect(ClientEventSchema.safeParse(decide(input).events[1]).success).toBe(true);
+    }
+    expect(decide({ title: "t", decision: "d", reason: "r" }).events[1]!.payload).toEqual({ title: "t", decision: "d", reason: "r" });
   });
 });
 
@@ -462,7 +497,7 @@ describe("install into user settings (E3)", () => {
     expect(s.hooks.PreToolUse).toHaveLength(2);
     expect(s.hooks.PreToolUse[0].hooks[0].command).toBe("/usr/local/bin/my-guard");
     expect(s.hooks.Stop[0].hooks[0].command).toBe(hookCommand());
-    expect(s.permissions.allow).toEqual([SUMMARY_PERMISSION]);
+    expect(s.permissions.allow).toEqual(TOOL_PERMISSIONS);
     expect(existsSync(`${settings}.amp-backup`)).toBe(true);
     if (process.platform !== "win32") expect(statSync(join(process.env.AMP_HOME!, "token")).mode & 0o777).toBe(0o600); // no mode bits there
     expect(readFileSync(launcherPath(), "utf8")).toContain("cli.ts");
@@ -525,11 +560,15 @@ describe("install into user settings (E3)", () => {
   test("helpers keep foreign hooks", () => {
     const s = { hooks: { Stop: [{ hooks: [{ type: "command", command: "other" }] }] }, permissions: { allow: ["Bash(ls:*)"], deny: ["Read(~/.ssh/**)"] } };
     const ours = withOurHooks(withOurHooks(s));
-    expect(ours.permissions!.allow).toEqual(["Bash(ls:*)", SUMMARY_PERMISSION]);
+    expect(ours.permissions!.allow).toEqual(["Bash(ls:*)", ...TOOL_PERMISSIONS]);
     expect(withoutOurHooks(ours)).toEqual(s);
+    // installed by a version that only knew publish_summary: replaced, not doubled, and fully removed
+    const older = { ...ours, permissions: { ...ours.permissions, allow: ["Bash(ls:*)", "mcp__amp__publish_summary"] } };
+    expect(withOurHooks(older).permissions!.allow).toEqual(["Bash(ls:*)", ...TOOL_PERMISSIONS]);
+    expect(withoutOurHooks(older)).toEqual(s);
   });
 
-  test("publish_summary is offered only inside listed team repos", () => {
+  test("publish_summary and publish_decision are offered only inside listed team repos", () => {
     const git = (dir: string, ...a: string[]) => Bun.spawnSync(["git", "-C", dir, ...a], { stdout: "ignore", stderr: "ignore" });
     const team = tmp("team");
     git(team, "init", "-q");
@@ -537,13 +576,13 @@ describe("install into user settings (E3)", () => {
     const other = tmp("other");
     git(other, "init", "-q");
     git(other, "remote", "add", "origin", "https://github.com/me/private.git");
-    expect(summaryToolOffered(team)).toBe(false); // not installed
+    expect(teamToolsOffered(team)).toBe(false); // not installed
     saveConfig({ relay_url: relayUrl, projects: [project], disconnected: false, require_summary: true });
-    expect(summaryToolOffered(team)).toBe(true);
-    expect(summaryToolOffered(other)).toBe(false);
-    expect(summaryToolOffered(tmp("nogit"))).toBe(false);
+    expect(teamToolsOffered(team)).toBe(true);
+    expect(teamToolsOffered(other)).toBe(false);
+    expect(teamToolsOffered(tmp("nogit"))).toBe(false);
     saveConfig({ relay_url: relayUrl, projects: [project], disconnected: true, require_summary: true });
-    expect(summaryToolOffered(team)).toBe(false); // emergency brake
+    expect(teamToolsOffered(team)).toBe(false); // emergency brake
   });
 });
 

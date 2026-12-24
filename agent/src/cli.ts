@@ -17,7 +17,7 @@ const SHARED = `What is shared with the relay (only for repos listed under "proj
   - session start/stop/end, which tool ran (Read, Edit, Bash …), repo-relative file path or a
     shortened command with secrets removed, error messages (shortened, secrets removed)
   - issue number found in your prompt (only the number), current branch name
-  - the run summary your agent writes with publish_summary
+  - what your agent writes with publish_summary (run summary) and publish_decision (decision and reason)
 Never shared: prompt texts, file contents, tool outputs, Claude's answers, anything outside the listed repos.`;
 
 function arg(name: string): string | undefined {

@@ -4,6 +4,7 @@
 import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { loadConfig, saveConfig, saveToken, writeFileAtomic, type Config } from "./config.ts";
+import { DECISION_TOOL, SUMMARY_TOOL } from "./map.ts";
 import { claudeSettingsPath, paths } from "./paths.ts";
 import { VERSION, selfEntry } from "./version.ts";
 
@@ -31,8 +32,8 @@ type HookEntry = { matcher?: string; hooks: { type: string; command?: string; ti
 type Permissions = { allow?: string[]; [k: string]: unknown };
 type Settings = { hooks?: Record<string, HookEntry[]>; permissions?: Permissions; [k: string]: unknown };
 
-/** Allowed in user settings; the tool itself only exists in listed team repos (see mcp.ts), so this grants nothing elsewhere. */
-export const SUMMARY_PERMISSION = "mcp__amp__publish_summary";
+/** Allowed in user settings; the tools only exist in listed team repos (see mcp.ts), so this grants nothing elsewhere. */
+export const TOOL_PERMISSIONS = [SUMMARY_TOOL, DECISION_TOOL];
 
 function readSettings(): Settings {
   const p = claudeSettingsPath();
@@ -48,9 +49,9 @@ function writeSettings(s: Settings): void {
   writeFileAtomic(p, JSON.stringify(s, null, 2) + "\n", 0o600);
 }
 
-/** Removes our hook handlers and our permission entry, keeps everything else untouched. */
+/** Removes our hook handlers and our permission entries, keeps everything else untouched. */
 export function withoutOurHooks(s: Settings): Settings {
-  s = withoutOurPermission(s);
+  s = withoutOurPermissions(s);
   if (!s.hooks) return s;
   const hooks: Record<string, HookEntry[]> = {};
   for (const [ev, entries] of Object.entries(s.hooks)) {
@@ -69,16 +70,16 @@ export function withOurHooks(s: Settings, entry = selfEntry()): Settings {
   for (const ev of HOOK_EVENTS) {
     hooks[ev] = [...(hooks[ev] ?? []), { hooks: [{ type: "command", command: hookCommand(entry), timeout: 10 }] }];
   }
-  const permissions = { ...(out.permissions ?? {}), allow: [...(out.permissions?.allow ?? []), SUMMARY_PERMISSION] };
+  const permissions = { ...(out.permissions ?? {}), allow: [...(out.permissions?.allow ?? []), ...TOOL_PERMISSIONS] };
   return { ...out, hooks, permissions };
 }
 
-function withoutOurPermission(s: Settings): Settings {
+function withoutOurPermissions(s: Settings): Settings {
   const allow = s.permissions?.allow;
-  if (!Array.isArray(allow) || !allow.includes(SUMMARY_PERMISSION)) return s;
+  if (!Array.isArray(allow) || !allow.some((a) => TOOL_PERMISSIONS.includes(a))) return s;
   const { permissions, ...rest } = s;
   const { allow: _a, ...otherPerms } = permissions!;
-  const kept = allow.filter((a) => a !== SUMMARY_PERMISSION);
+  const kept = allow.filter((a) => !TOOL_PERMISSIONS.includes(a));
   const next: Permissions = kept.length ? { ...otherPerms, allow: kept } : otherPerms;
   return Object.keys(next).length ? { ...rest, permissions: next } : rest;
 }
@@ -177,7 +178,7 @@ export async function install(o: InstallOptions): Promise<string[]> {
   saveConfig(cfg);
   saveToken(o.token);
   writeSettings(withOurHooks(readSettings(), entry));
-  notes.push(`hooks and permission for ${SUMMARY_PERMISSION} added to ${claudeSettingsPath()} (backup: settings.json.amp-backup)`);
+  notes.push(`hooks and permission for ${TOOL_PERMISSIONS.join(", ")} added to ${claudeSettingsPath()} (backup: settings.json.amp-backup)`);
 
   runClaude(["mcp", "remove", "-s", "user", "amp"]);
   if (runClaude(["mcp", "add", "-s", "user", "amp", "--", process.execPath, entry, "mcp"])) notes.push("MCP server 'amp' added (user scope)");

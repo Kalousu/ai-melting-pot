@@ -20,18 +20,23 @@ export type MapContext = { now: Date; newId: () => string; home: string; require
 export type MapResult = { events: ClientEvent[]; output?: Record<string, unknown>; state: SessionState };
 
 export const SUMMARY_TOOL = "mcp__amp__publish_summary";
+export const DECISION_TOOL = "mcp__amp__publish_decision";
 const WORK_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "PowerShell"]);
 const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 export const SUMMARY_REASON =
   "Before stopping: call the MCP tool publish_summary (mcp__amp__publish_summary, load it with ToolSearch if needed) " +
   "once with done, open and next_step (short, plain language, no secrets or file contents). It is shown on the team dashboard. " +
-  "If this session has no such tool, just stop. Then stop.";
+  "Only if this run settled something other people must know (interface, data format, library, architecture, rejected approach) " +
+  "and you have not reported it yet: call publish_decision (mcp__amp__publish_decision) with title, decision and reason first. Routine work has none. " +
+  "Skip a tool this session does not have. Then stop.";
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 // The path style is taken from the path itself, not from the platform, so Linux CI covers Windows too (#6).
 const isWindowsPath = (p: string) => /^(?:[a-z]:[\\/]|\\\\)/i.test(p);
+
+const OUTSIDE_REPO = "(outside repo)";
 
 /** Repo-relative path with "/", or a neutral marker for files outside the repo (no home paths leave the machine). */
 export function safePath(p: string, root: string | null): string {
@@ -40,9 +45,9 @@ export function safePath(p: string, root: string | null): string {
   const file = windows ? p.replace(/^\/([a-z])(?=\/)/i, "$1:") : p; // Git Bash: /c/x → c:/x
   const clean = (s: string) => sanitizeText(windows ? s.replace(/\\/g, "/") : s, LIMITS.path);
   if (!isAbsolute(file)) return clean(file);
-  if (!root) return "(outside repo)";
+  if (!root) return OUTSIDE_REPO;
   const rel = relative(root, file);
-  return rel.startsWith("..") || isAbsolute(rel) ? "(outside repo)" : clean(rel || ".");
+  return rel.startsWith("..") || isAbsolute(rel) ? OUTSIDE_REPO : clean(rel || ".");
 }
 
 const escapeRegExp = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
@@ -162,9 +167,9 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
       const duration = typeof input.duration_ms === "number" ? Math.max(0, Math.round(input.duration_ms)) : undefined;
       push("tool.succeeded", { ...base, ...(duration !== undefined ? { duration_ms: duration } : {}) });
       if (WORK_TOOLS.has(tool)) state.work_since_prompt++;
+      const i = (input.tool_input ?? {}) as Record<string, unknown>;
+      const clean = (v: unknown, max: number = LIMITS.longText) => sanitizeText(scrubPaths(str(v) ?? "", state.repo_root, ctx.home), max);
       if (tool === SUMMARY_TOOL) {
-        const i = (input.tool_input ?? {}) as Record<string, unknown>;
-        const clean = (v: unknown) => sanitizeText(scrubPaths(str(v) ?? "", state.repo_root, ctx.home), LIMITS.longText);
         push("summary.published", {
           done: clean(i.done),
           open: clean(i.open),
@@ -172,6 +177,19 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
           ...(state.branch ? { branch: sanitizeText(state.branch, LIMITS.shortText) } : {}),
         });
         state.summary_since_prompt = true;
+      }
+      if (tool === DECISION_TOOL) {
+        // written by the agent, not by Claude Code: may be relative, also to places outside the repo
+        const files = (Array.isArray(i.files) ? i.files : [])
+          .flatMap((f) => (typeof f === "string" && f.trim() ? [safePath(f.trim(), state.repo_root).replace(/^(\.\/)+(?=.)/, "")] : []))
+          .filter((f) => f !== OUTSIDE_REPO && !f.startsWith("~") && !f.split("/").includes(".."));
+        push("decision.published", {
+          title: clean(i.title, LIMITS.shortText),
+          decision: clean(i.decision),
+          reason: clean(i.reason),
+          ...(str(i.alternatives) ? { alternatives: clean(i.alternatives) } : {}),
+          ...(files.length ? { files: [...new Set(files)].slice(0, LIMITS.listItems) } : {}),
+        });
       }
       break;
     }

@@ -68,7 +68,7 @@ Ein einziges Kommandozeilenprogramm (TypeScript, Bun), installiert pro Person:
 
 | Werkzeug | Zweck | Eingaben (Vorschlag) | Ereignis |
 | --- | --- | --- | --- |
-| `publish_decision` | Eine echte Entscheidung mit Begründung melden | `title`, `decision`, `reason`, `alternatives?`, `files?`, `issue?` | `decision.published` |
+| `publish_decision` | Eine echte Entscheidung mit Begründung melden | `title`, `decision`, `reason`, `alternatives?`, `files?` (Issue aus der Sitzung) | `decision.published` |
 | `publish_summary` | Abschluss-Zusammenfassung eines Laufs (Pflicht vor dem Aufhören) | `done`, `open`, `next_step`, `branch`, `issue?` | `summary.published` |
 | `ask` | Frage an Team oder Person stellen | `question`, `to?` (Person oder Team), `issue?` | `question.asked` |
 | `get_state` | Verdichteten Stand abrufen (wer arbeitet woran, Überschneidungen, Entscheidungen zu Dateien/Issue) | `scope` = `issue` \| `files` \| `team` | – |

@@ -6,6 +6,7 @@ import { loadConfig } from "./config.ts";
 import { repoInfo } from "./git.ts";
 import { VERSION } from "./version.ts";
 
+// Claude Code sets CLAUDE_PROJECT_DIR for the MCP servers it starts: https://code.claude.com/docs/en/mcp
 export function teamToolsOffered(dir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd()): boolean {
   const cfg = loadConfig();
   if (!cfg || cfg.disconnected) return false;

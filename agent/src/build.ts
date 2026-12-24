@@ -16,6 +16,7 @@ function git(repo: string, args: string[], env: Record<string, string> = {}): st
   return p.stdout.toString();
 }
 
+// Git for Windows creates no folders below a prefix with backslashes: https://github.com/Kalousu/ai-melting-pot/pull/38
 const forwardSlashes = (path: string) => path.replaceAll(sep, "/");
 export const releaseFile = (version: string) => join(paths.versions(), version, "amp.js");
 

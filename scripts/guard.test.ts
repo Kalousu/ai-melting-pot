@@ -1,14 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { checkAll, checkAuthorEmail, checkContent, checkPackageJson, checkPath, trackedFiles } from "./guard.ts";
+import { checkAll, checkAuthorEmail, checkComments, checkContent, checkCurrentState, checkPackageJson, checkPath, trackedFiles } from "./guard.ts";
 
-// Fake secrets are built from parts, so this file itself passes the guard.
 const f = (path: string, content: string) => ({ path, content });
 const rules = (path: string, content: string) => checkContent(f(path, content)).map((x) => x.rule);
 
 describe("repo guard (#17)", () => {
   test("the repository passes every guard", () => {
-    // Fails `bun test` (and CI running it) as soon as a tracked file breaks a rule.
-    const findings = checkAll(trackedFiles());
+    const findings = checkCurrentState(trackedFiles());
     expect(findings.map((x) => `${x.file}:${x.line ?? ""} [${x.rule}] ${x.detail}`)).toEqual([]);
   });
 
@@ -76,10 +74,61 @@ describe("repo guard (#17)", () => {
     expect(checkAuthorEmail("123+kalousu@users.noreply.github.com")).toEqual([]);
     const bad = checkAuthorEmail("kevin" + "@gmail.com");
     expect(bad).toHaveLength(1);
-    expect(bad[0]!.detail).not.toContain("kevin"); // the address itself is never printed in full
+    expect(bad[0]!.detail).not.toContain("kevin");
   });
 
   test("binary files are skipped", () => {
     expect(rules("docs/design/bilder/x.webp", "/home/" + "kevin/")).toEqual([]);
+  });
+});
+
+describe("comments in code (#53)", () => {
+  const lines = (content: string, path = "a.ts") => checkComments(f(path, content)).map((x) => x.line);
+
+  test("a reason from outside with its source is allowed", () => {
+    expect(lines("// Safari fires this event twice: https://bugs.webkit.org/show_bug.cgi?id=1\nx();")).toEqual([]);
+    expect(lines("x(); // Safari fires this event twice: https://bugs.webkit.org/show_bug.cgi?id=1\r\n")).toEqual([]);
+  });
+
+  test("excuses, bare links, silenced checks and long explanations are not", () => {
+    expect(lines("// Workaround, because the API sometimes returns null")).toEqual([1]);
+    expect(lines("// Workaround for the null problem (#12)")).toEqual([1]);
+    expect(lines("// https://bugs.webkit.org/show_bug.cgi?id=1")).toEqual([1]);
+    expect(lines("// see also: https://example.org")).toEqual([1]);
+    expect(lines("// @ts-ignore wrong types upstream: https://github.com/o/r/issues/1")).toEqual([1]);
+    expect(lines("// Safari fires this event twice,\n// so it is dropped here: https://bugs.webkit.org/show_bug.cgi?id=1")).toEqual([1]);
+    expect(lines("/* Safari fires this event twice: https://bugs.webkit.org/show_bug.cgi?id=1 */")).toEqual([1]);
+  });
+
+  test("every other kind of comment is found, with its line", () => {
+    expect(lines("// a\nconst x = 1; // b\n/* c\n c */\n/** d */")).toEqual([1, 2, 3, 5]);
+    expect(lines("// @ts-ignore\nx();")).toEqual([1]);
+    expect(lines("const p = <p>{/* a */}</p>; // b", "a.tsx")).toEqual([1, 1]);
+    expect(lines("const t = `${a /* b */}`;")).toEqual([1]);
+    expect(lines("/* never closed")).toEqual([1]);
+  });
+
+  test("strings, templates, regular expressions, divisions, tags and the shebang are no comments", () => {
+    expect(lines("#!/usr/bin/env bun\nrun();")).toEqual([]);
+    expect(lines(`const u = "https://x.example"; const v = 'a // b'; const w = "\\"// c";`)).toEqual([]);
+    expect(lines("const u = `https://${`a//${b}`}/*`;")).toEqual([]);
+    expect(lines("s.replace(/\\/\\/+$/, ''); const r = /[/*]/g; return /\\/*/;")).toEqual([]);
+    expect(lines("const half = a / b / 2; const c = (a + b) / 2 / d;")).toEqual([]);
+    expect(lines('const p = <a href="/x">it&apos;s</a>; const q = <br />;', "a.tsx")).toEqual([]);
+  });
+
+  test("known limit: // in JSX text counts as a comment and has to be written as a string", () => {
+    expect(lines("<p>see // here</p>", "a.tsx")).toEqual([1]);
+    expect(lines('<p>{"see // here"}</p>', "a.tsx")).toEqual([]);
+  });
+
+  test("only TypeScript outside spikes/ is checked", () => {
+    for (const path of ["a.md", "a.css", "a.sql", "a.sh", ".github/workflows/ci.yml", "spikes/02/hook.ts"]) expect(lines("// a", path)).toEqual([]);
+  });
+
+  test("a comment in an earlier commit can still be fixed by a later one, because the history cannot be rewritten", () => {
+    const file = f("a.ts", "// a");
+    expect(checkCurrentState([file]).map((x) => x.rule)).toEqual(["comment"]);
+    expect(checkAll([file])).toEqual([]);
   });
 });

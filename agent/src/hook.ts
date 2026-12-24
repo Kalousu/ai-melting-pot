@@ -76,6 +76,7 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
   return res.output ? { stdout: JSON.stringify(res.output) } : {};
 }
 
+// On Windows HOME can differ from the profile folder that homedir() returns: https://nodejs.org/api/os.html#oshomedir
 const userHome = () => (process.platform === "win32" ? homedir() : (process.env.HOME ?? homedir()));
 
 function endOfEarlierHistory(transcript: string): number {

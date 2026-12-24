@@ -153,6 +153,7 @@ function decisions(db: Database, from: string, params: Params): Decision[] {
   return rows.map(rowToEvent).filter((e) => e.type === "decision.published");
 }
 
+// SQLite never reorders a CROSS JOIN; with a plain JOIN it walks all events here: https://www.sqlite.org/optoverview.html#crossjoin
 export const ISSUE_SCOPE = `
   WITH hits(seq) AS (
     SELECT seq FROM events WHERE issue = $n

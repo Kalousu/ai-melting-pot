@@ -5,6 +5,7 @@ import { bearer, identityByToken, type Identity } from "./auth.ts";
 import { contextsFor } from "./context.ts";
 import { HttpError, RateLimiter, error, json, readJson, securityHeaders } from "./http.ts";
 import { applyIssueMapping } from "./rules/issue-mapping.ts";
+import { editedFiles, recordChange } from "./rules/overlaps.ts";
 import { evaluateThresholds } from "./rules/thresholds.ts";
 import { advanceCursor, appendEvents, getCursor, markNeedsHelp, readEvents } from "./store.ts";
 import { z } from "zod";
@@ -39,6 +40,8 @@ function ingest(ctx: AppContext, identity: Identity | null, drafts: Parameters<t
     for (const e of a.fresh) if (e.session_id) markNeedsHelp(ctx.db, e.session_id);
     fresh.push(...a.fresh);
   }
+  const overlaps = editedFiles(ctx.db, res.fresh).flatMap(({ change, event }) => recordChange(ctx.db, change, ctx.now(), event.session_id));
+  if (overlaps.length) fresh.push(...appendEvents(ctx.db, identity, overlaps, identity?.person ?? null).fresh);
   if (fresh.length) ctx.publish(fresh);
   return res;
 }

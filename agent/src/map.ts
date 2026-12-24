@@ -20,6 +20,7 @@ export type MapResult = { events: ClientEvent[]; output?: Record<string, unknown
 export const SUMMARY_TOOL = "mcp__amp__publish_summary";
 export const DECISION_TOOL = "mcp__amp__publish_decision";
 const WORK_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "PowerShell"]);
+export const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
 const FILE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 export const SUMMARY_REASON =
@@ -179,7 +180,8 @@ export function mapHook(input: HookInput, prev: SessionState, ctx: MapContext, t
       break;
     case "PostToolUse": {
       const duration = typeof input.duration_ms === "number" ? Math.max(0, Math.round(input.duration_ms)) : undefined;
-      push("tool.succeeded", { ...base, ...(duration !== undefined ? { duration_ms: duration } : {}) });
+      const branch = WORK_TOOLS.has(tool) && state.branch ? { branch: sanitizeText(state.branch, LIMITS.shortText) } : {};
+      push("tool.succeeded", { ...base, ...branch, ...(duration !== undefined ? { duration_ms: duration } : {}) });
       if (WORK_TOOLS.has(tool)) state.work_since_prompt++;
       const i = (input.tool_input ?? {}) as Record<string, unknown>;
       const clean = (v: unknown, max: number = LIMITS.longText) => sanitizeText(scrubPaths(str(v) ?? "", state.repo_root, ctx.home), max);

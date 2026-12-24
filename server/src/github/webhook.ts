@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import type { App } from "../app.ts";
 import { error, json, readBody } from "../http.ts";
-import { branchCreatedEvent, issueEvents, projectOf, pullEvents, pushEvent, type GhContext, type Mapped } from "./map.ts";
+import { forgetBranch, recordChange } from "../rules/overlaps.ts";
+import { branchCreatedEvent, deletedBranch, issueEvents, projectOf, pullEvents, pushEvent, pushedFiles, type GhContext, type Mapped } from "./map.ts";
 
 export function verifySignature(secret: string, body: string, header: string | null): boolean {
   if (!header?.startsWith("sha256=")) return false;
@@ -42,9 +43,13 @@ export function githubWebhookRoute(app: App, opts: { secret: string | null; repo
       case "pull_request":
         if (p.pull_request) mapped = pullEvents(ctx, p.pull_request);
         break;
-      case "push":
-        mapped = pushEvent(ctx, p);
+      case "push": {
+        const gone = deletedBranch(p);
+        if (gone) forgetBranch(ctx.db, project, gone);
+        const overlaps = pushedFiles(ctx, p).flatMap((c) => recordChange(ctx.db, c, ctx.now).map((event) => ({ event, person: c.person })));
+        mapped = [...pushEvent(ctx, p), ...overlaps];
         break;
+      }
       case "create":
         mapped = branchCreatedEvent(ctx, p, delivery);
         break;

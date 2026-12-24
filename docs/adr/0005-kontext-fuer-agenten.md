@@ -1,6 +1,6 @@
 # ADR 0005 – Kontext für Agenten
 
-- **Status:** Angenommen (Kevin, 24.12.2026). Umgesetzt in #47, Hinweis auf Überschneidungen folgt in #48.
+- **Status:** Angenommen (Kevin, 24.12.2026). Umgesetzt in #47, Hinweis auf Überschneidungen in #48.
 - **Datum:** 24.12.2026
 - **Phase:** 2
 - **Betrifft:** A5 (geändert), K2, E4 (präzisiert), Zeitpunkt des Hinweises aus ADR 0004; `04_Architektur.md`

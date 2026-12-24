@@ -44,5 +44,15 @@ export const SessionContextSchema = z.object({
       }),
     )
     .max(CONTEXT_LIMITS.decisions),
+  changed_elsewhere: z
+    .array(
+      z.object({
+        branch: shortText,
+        issue: issueNumber.nullable(),
+        by: shortText,
+        files: z.array(z.object({ path: z.string().max(LIMITS.path), edits: z.number().int().nonnegative(), pushed: z.boolean() })),
+      }),
+    )
+    .default([]),
 });
 export type SessionContext = z.infer<typeof SessionContextSchema>;

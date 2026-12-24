@@ -14,6 +14,7 @@ import {
   type ToolStats,
 } from "@amp/shared";
 import { ACTIVE_WINDOW_MS, sessionStatus } from "./presence.ts";
+import { overlapsOfIssue } from "./rules/overlaps.ts";
 import { rowToEvent, type EventRow } from "./store.ts";
 
 const MAX_TIMELINE = 200;
@@ -195,6 +196,7 @@ export function issueDetail(db: Database, number: number, withTools: boolean, no
     sessions,
     pulls,
     decisions: decisions(db, ISSUE_SCOPE, params),
+    overlaps: params.project ? overlapsOfIssue(db, params.project, number, now) : [],
     ...stats,
     ...history,
   };

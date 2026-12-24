@@ -2,17 +2,18 @@ import type { Database } from "bun:sqlite";
 import { CONTEXT_LIMITS, LIMITS, sanitizeText, type Payload, type SessionContext } from "@amp/shared";
 import type { Identity } from "./auth.ts";
 import { ACTIVE_WINDOW_MS } from "./presence.ts";
+import { changedElsewhere } from "./rules/overlaps.ts";
 import { EFFECTIVE_ISSUE } from "./views.ts";
 
 const MAX_SESSIONS_PER_RESPONSE = 10;
 const OTHER_DECISIONS_WINDOW_MS = 30 * 86400_000;
 const OPENED_BY_TEAM = "author IN (SELECT github_login FROM persons WHERE enabled = 1)";
 
-type Session = { session_id: string; project: string; issue: number | null };
+type Session = { session_id: string; project: string; branch: string | null; issue: number | null };
 type Params = Record<string, string | number | null>;
 
 export function contextsFor(db: Database, identity: Identity, sessionIds: (string | null)[], now: Date): SessionContext[] {
-  const ownSession = db.query("SELECT session_id, project, issue FROM sessions WHERE session_id = ? AND identity_id = ?");
+  const ownSession = db.query("SELECT session_id, project, branch, issue FROM sessions WHERE session_id = ? AND identity_id = ?");
   const latest = [...new Set(sessionIds)].slice(-MAX_SESSIONS_PER_RESPONSE);
   try {
     return latest.flatMap((id) => {
@@ -33,6 +34,7 @@ function sessionContext(db: Database, s: Session, now: Date): SessionContext {
     last_summary: s.issue === null ? null : lastSummary(db, params),
     others: others(db, params, now),
     decisions: decisions(db, params, now),
+    changed_elsewhere: changedElsewhere(db, s.project, s.branch, now),
   };
 }
 

@@ -106,6 +106,8 @@ export function describe(e: StoredEvent): string {
       return `Zusammenfassung: ${e.payload.done}`;
     case "decision.published":
       return `Entscheidung: ${e.payload.title}`;
+    case "overlap.detected":
+      return `${e.payload.path} ist auch auf Branch ${e.payload.other_branch} geändert${e.payload.other_issue ? ` (#${e.payload.other_issue})` : ""}`;
     case "context.injected":
       return `Teamstand erhalten (${e.payload.entries} ${e.payload.entries === 1 ? "Eintrag" : "Einträge"})`;
     case "question.asked":

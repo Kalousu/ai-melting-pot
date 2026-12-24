@@ -2,9 +2,9 @@ import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { loadConfig, loadToken } from "./config.ts";
-import { repoInfo } from "./git.ts";
+import { currentBranch, repoInfo } from "./git.ts";
 import { pruneContexts, takeNote } from "./context.ts";
-import { connectorEvent, currentIssue, mapHook, namesFile, type HookInput, type MapContext } from "./map.ts";
+import { SHELL_TOOLS, connectorEvent, currentIssue, mapHook, namesFile, type HookInput, type MapContext } from "./map.ts";
 import { enqueue, flush, spawnBackgroundFlush } from "./outbox.ts";
 import { paths } from "./paths.ts";
 import { deleteState, loadState, pruneStates, saveState } from "./state.ts";
@@ -50,6 +50,9 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
     return {};
   }
 
+  const shellMaySwitchBranch = ev === "PostToolUse" && SHELL_TOOLS.has(String(input.tool_name));
+  if (shellMaySwitchBranch && state.repo_root) state.branch = currentBranch(state.repo_root);
+
   let failures: TranscriptFailure[] = [];
   if (SCAN_TRANSCRIPT.has(ev) && typeof input.transcript_path === "string") {
     const scan = scanTranscript(input.transcript_path, state.transcript_offset, state.tool_names);
@@ -80,6 +83,7 @@ export async function runHook(stdinText: string, opts: { now?: Date; flushBudget
     hook: ev,
     source: typeof input.source === "string" ? input.source : undefined,
     issue: currentIssue(res.state),
+    branch: res.state.branch,
     touches: (file) => namesFile(String(input.tool_name), input.tool_input, res.state.repo_root, file),
   });
   if (!note) return {};

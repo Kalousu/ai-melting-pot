@@ -12,11 +12,13 @@ function git(cwd: string, args: string[]): string | null {
 
 export type RepoInfo = { project: string; root: string; branch: string | null };
 
+export const currentBranch = (root: string): string | null => git(root, ["branch", "--show-current"]);
+
 export function repoInfo(cwd: string): RepoInfo | null {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]);
   if (!root) return null;
   const remote = git(cwd, ["remote", "get-url", "origin"]);
   const project = remote ? normalizeRemoteUrl(remote) : null;
   if (!project) return null;
-  return { project, root, branch: git(cwd, ["branch", "--show-current"]) };
+  return { project, root, branch: currentBranch(cwd) };
 }

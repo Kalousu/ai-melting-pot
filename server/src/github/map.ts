@@ -9,6 +9,7 @@ import {
   type EventType,
   type Payload,
 } from "@amp/shared";
+import type { FileChange } from "../rules/overlaps.ts";
 
 export function stableUuid(key: string): string {
   const h = new Bun.CryptoHasher("sha256").update(key).digest("hex");
@@ -35,6 +36,7 @@ export type GhPull = {
   state: string;
   draft?: boolean;
   merged_at?: string | null;
+  closed_at?: string | null;
   html_url: string;
   head: { ref: string };
   user?: GhUser;
@@ -111,14 +113,15 @@ export function issueEvents(ctx: GhContext, i: GhIssue): Mapped[] {
 
 function upsertPull(ctx: GhContext, pr: GhPull, linked: number[]): void {
   const state = pr.merged_at ? "merged" : pr.state === "closed" ? "closed" : "open";
+  const closedAt = state === "open" ? null : (pr.closed_at ?? pr.merged_at ?? pr.updated_at);
   ctx.db
     .query(
-      `INSERT INTO pulls (project, number, title, branch, state, draft, linked_issues, author, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO pulls (project, number, title, branch, state, draft, linked_issues, author, closed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(project, number) DO UPDATE SET title = excluded.title, branch = excluded.branch, state = excluded.state,
-         draft = excluded.draft, linked_issues = excluded.linked_issues, author = excluded.author, updated_at = excluded.updated_at
+         draft = excluded.draft, linked_issues = excluded.linked_issues, author = excluded.author, closed_at = excluded.closed_at, updated_at = excluded.updated_at
        WHERE excluded.updated_at >= pulls.updated_at`,
     )
-    .run(ctx.project, pr.number, sanitizeText(pr.title, 200), sanitizeText(pr.head.ref, 200), state, pr.draft ? 1 : 0, JSON.stringify(linked), teamLogin(ctx.db, pr.user), pr.updated_at);
+    .run(ctx.project, pr.number, sanitizeText(pr.title, 200), sanitizeText(pr.head.ref, 200), state, pr.draft ? 1 : 0, JSON.stringify(linked), teamLogin(ctx.db, pr.user), closedAt ? new Date(closedAt).toISOString() : null, pr.updated_at);
 }
 
 export function pullEvents(ctx: GhContext, pr: GhPull): Mapped[] {
@@ -168,6 +171,24 @@ export function pushEvent(ctx: GhContext, p: { ref?: string; after?: string; del
       person: login,
     },
   ];
+}
+
+type PushedCommit = { distinct?: boolean; message?: string; added?: string[]; modified?: string[]; removed?: string[] };
+
+const BRANCH_REF = "refs/heads/";
+
+export function pushedFiles(ctx: GhContext, p: { ref?: string; commits?: unknown[]; sender?: GhUser }): FileChange[] {
+  if (!p.ref?.startsWith(BRANCH_REF)) return [];
+  const branch = p.ref.slice(BRANCH_REF.length);
+  if (!branchOk(branch)) return [];
+  const broughtInFromMain = (c: PushedCommit) => c.distinct === false || /^Merge (remote-tracking )?branch /.test(c.message ?? "");
+  const own = ((p.commits ?? []) as PushedCommit[]).filter((c) => !broughtInFromMain(c));
+  const paths = new Set(own.flatMap((c) => [...(c.added ?? []), ...(c.modified ?? []), ...(c.removed ?? [])]));
+  return [...paths].map((path) => ({ project: ctx.project, branch, path, issue: issueFromBranch(branch), person: teamLogin(ctx.db, p.sender), at: ctx.now.toISOString(), pushed: true }));
+}
+
+export function deletedBranch(p: { ref?: string; deleted?: boolean }): string | null {
+  return p.deleted && p.ref?.startsWith(BRANCH_REF) ? p.ref.slice(BRANCH_REF.length) : null;
 }
 
 export function branchCreatedEvent(ctx: GhContext, p: { ref?: string; ref_type?: string; sender?: GhUser }, deliveryId: string): Mapped[] {

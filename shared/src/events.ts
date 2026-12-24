@@ -43,6 +43,7 @@ export const payloadSchemas = {
     tool_use_id: shortText,
     agent_id: shortText.optional(),
     target: repoPathOrShortCommand.optional(),
+    branch: branchName.optional(),
     duration_ms: z.number().int().nonnegative().optional(),
   }),
   "tool.failed": z.strictObject({
@@ -86,10 +87,7 @@ export const payloadSchemas = {
     entries: z.number().int().positive(),
   }),
 
-  "claim.acquired": z.strictObject({ path: repoPath, expires_at: z.iso.datetime() }),
-  "claim.renewed": z.strictObject({ path: repoPath, expires_at: z.iso.datetime() }),
-  "claim.released": z.strictObject({ path: repoPath }),
-  "claim.blocked": z.strictObject({ path: repoPath, held_by: shortText }),
+  "overlap.detected": z.strictObject({ path: repoPath, branch: branchName, other_branch: branchName, other_issue: issueNumber.optional() }),
 
   "approval.requested": z.strictObject({ request_id: shortText, tool: shortText, preview: z.string().max(LIMITS.error) }),
   "approval.decided": z.strictObject({ request_id: shortText, behavior: z.enum(["allow", "deny"]), decided_by: githubLogin }),
@@ -140,8 +138,7 @@ export const EVENT_TYPES = Object.keys(payloadSchemas) as EventType[];
 export type Payload<T extends EventType> = z.infer<(typeof payloadSchemas)[T]>;
 
 export const CRITICAL_TYPES: ReadonlySet<EventType> = new Set<EventType>([
-  "claim.acquired",
-  "claim.blocked",
+  "overlap.detected",
   "question.asked",
   "approval.requested",
   "approval.decided",

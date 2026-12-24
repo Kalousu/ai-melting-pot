@@ -1,6 +1,6 @@
 # ADR 0004 – Überschneidungen: warnen statt sperren
 
-- **Status:** Angenommen (Kevin, 24.12.2026): Variante C. Umsetzung in #48.
+- **Status:** Angenommen (Kevin, 24.12.2026): Variante C. Umgesetzt in #48.
 - **Datum:** 24.12.2026
 - **Phase:** 2
 - **Betrifft:** E5 (ersetzt), K1, Abnahmekriterien von Phase 2; `04_Architektur.md`
@@ -58,3 +58,26 @@ Eine Sperre würde also keinen kritischen Abschnitt schützen. Sie wäre nur ein
 ## Nachtrag (24.12.2026, ADR 0005)
 
 Zu Punkt 2: Der Hinweis kommt, wenn der Agent die Datei **liest**, nicht erst beim Ändern. Text aus einem Hook vor dem `Edit` erreicht Claude erst mit dem Ergebnis des `Edit`, also nach der Änderung.
+
+## Nachtrag (24.12.2026, Umsetzung #48)
+
+**Woher die Dateien kommen**
+
+- Vom Connector: Jede Änderung mit `Edit`, `Write` oder `NotebookEdit` meldet zusätzlich den Branch. Wechselt der Agent den Branch während der Arbeit, wird das nach jedem Shell-Befehl neu gelesen.
+- Von GitHub: Jeder Push enthält die Dateinamen der Commits. Das erfasst Änderungen per Bash (erst mit dem Push) und Menschen ohne Agenten. Commits, die nur `main` in den Branch holen, zählen nicht.
+
+**Wann eine Überschneidung endet:** wenn der PR gemergt oder geschlossen ist, der Branch gelöscht wird oder die Datei dort 14 Tage lang nicht mehr geändert wurde. Wird danach auf dem Branch weitergearbeitet, zählt es wieder. Geschlossene PRs von Fremden mit gleichem Branch-Namen ändern nichts.
+
+**Was nie gemeldet wird:** `main`, der eigene Branch, Dateien außerhalb des Repos und Dateien, die alle ständig ändern (`README.md`, `CLAUDE.md`, `CHANGELOG.md`, Lock-Dateien). Branch-Namen mit Zeichen, die eine Shell ausführen könnte, werden nicht wiederholt.
+
+**Grenzen:** Änderungen per Bash ohne Push sieht niemand. Ein Agent kennt höchstens die 300 zuletzt geänderten Dateien anderer Branches. Mit Connector 0.1.2 fehlt der Branch, dann zählt nur der Push.
+
+**Beachten Agenten den Hinweis?** Kleine Probe mit Claude Code 2.1.358 (Haiku), zwei Fälle: Der Fehler ist auf einem anderen Branch schon behoben, oder die Datei wird dort umgebaut.
+
+| | Läufe | Ergebnis |
+| --- | --- | --- |
+| Nur Hinweis | 2 | Hinweis kam vor der Änderung an und steht im Bericht an den Menschen. Der Agent hat trotzdem geändert |
+| Hinweis und Regel in der `CLAUDE.md` | 3 | Agent hat den anderen Branch angesehen, nichts geändert und gefragt |
+| Hinweis, Regel und eine Zusammenfassung zum selben Issue, die nicht zum Code passte | 3 | Agent hat dem Dashboard misstraut und trotzdem geändert |
+
+Der Hinweis braucht also eine Regel in der `CLAUDE.md`. Sie kommt mit der nächsten Connector-Version (Freigabe durch die Projektleitung). Die Zahlen sind klein und zeigen nur eine Richtung.

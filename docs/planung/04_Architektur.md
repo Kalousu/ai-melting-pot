@@ -184,6 +184,7 @@ Nicht ins Schema: Datei-Inhalte, volle Werkzeug-Ausgaben, Prompt-Texte, alles, w
 | `sessions` | `session_id`, `identity_id`, `project`, `branch`, `issue`, `started_at`, `last_seen`, `status`, `paused` |
 | `issues` | `number`, `title`, `state`, `assignees`, `author` (nur Teammitglieder, ADR 0005), `updated_at` |
 | `events` | `seq`, `id`, `ts`, `type`, `identity`, `person`, `session_id`, `project`, `issue`, `critical`, `payload` (JSON) |
+| `branch_files` | `project`, `branch`, `path`, `issue`, `person`, `edits`, `pushed`, `last_at` (welche Datei auf welchem offenen Branch geändert wurde, ADR 0004) |
 | `approvals` | `request_id`, `session_id`, `tool`, `preview`, `status`, `decided_by`, `signature` |
 | `messages` | `id`, `to_identity`, `from_person`, `text`, `delivered_seq` |
 | `cursors` | `identity_id`, `last_seq` |

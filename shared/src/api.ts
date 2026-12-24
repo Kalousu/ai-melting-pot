@@ -99,6 +99,8 @@ export type Decision = Extract<StoredEvent, { type: "decision.published" }>;
 export type ToolStats = { calls: number; failures: number; files: { path: string; edits: number }[] };
 export type Timeline = { events: StoredEvent[]; truncated: boolean };
 
+export type Overlap = { path: string; others: { branch: string; issue: number | null; name: string | null; last_at: IsoTime }[] };
+
 export type IssueDetail = ToolStats &
   Timeline & {
     number: number;
@@ -107,6 +109,7 @@ export type IssueDetail = ToolStats &
     sessions: SessionInfo[];
     pulls: PullInfo[];
     decisions: Decision[];
+    overlaps: Overlap[];
   };
 
 export type SessionDetail = ToolStats &

@@ -63,7 +63,7 @@ describe("mapping and allowlist (V4)", () => {
     );
     const json = JSON.stringify(r.events);
     expect(json).not.toContain("SECRET FILE CONTENT");
-    expect(r.events[0]!.payload).toEqual({ tool: "Write", tool_use_id: "t1", target: "src/a.ts" });
+    expect(r.events[0]!.payload).toEqual({ tool: "Write", tool_use_id: "t1", target: "src/a.ts", branch: "42-login" });
   });
 
   test("paths outside the repo and home directories do not leave the machine", () => {

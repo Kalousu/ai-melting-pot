@@ -52,8 +52,9 @@ let n = 0;
 const ev = (sid: string, minAgo: number, type: ClientEvent["type"], payload: object, issue: number | null = null): ClientEvent =>
   ({ schema_version: SCHEMA_VERSION, id: crypto.randomUUID(), ts: new Date(now - minAgo * 60_000 + n++).toISOString(), session_id: sid, project, issue, provider: "claude-code", type, payload }) as ClientEvent;
 
+const branches: Record<number, string> = { 42: "42-login-github", 51: "51-cart-api", 57: "search-speedup" };
 const tools = (sid: string, minAgo: number, issue: number, files: string[]) =>
-  files.flatMap((f, i) => [ev(sid, minAgo - i, "tool.succeeded", { tool: "Edit", tool_use_id: crypto.randomUUID(), target: f }, issue)]);
+  files.flatMap((f, i) => [ev(sid, minAgo - i, "tool.succeeded", { tool: "Edit", tool_use_id: crypto.randomUUID(), target: f, branch: branches[issue]! }, issue)]);
 
 app.ingest(app.ctx, ids["demo-anna"]!, [
   ev("demo-s-anna-old", 26 * 60, "session.started", { source: "startup", branch: "42-login-github" }),
@@ -68,7 +69,7 @@ app.ingest(app.ctx, ids["demo-anna"]!, [
 ]);
 app.ingest(app.ctx, ids["demo-ben"]!, [
   ev("demo-s-ben", 40, "session.started", { source: "startup", branch: "51-cart-api" }),
-  ...tools("demo-s-ben", 35, 51, ["api/cart.ts", "api/cart.test.ts"]),
+  ...tools("demo-s-ben", 35, 51, ["api/cart.ts", "api/cart.test.ts", "src/auth/session.ts"]),
   ev("demo-s-ben", 30, "decision.published", { title: "Preise in Cent als ganze Zahl", decision: "Die Warenkorb-API liefert alle Preise als ganze Zahl in Cent.", reason: "Kommazahlen führen zu Rundungsfehlern bei Summen." }, 51),
   ...[3, 2, 1].map((m) => ev("demo-s-ben", m, "tool.failed", { tool: "Bash", tool_use_id: crypto.randomUUID(), target: "bun test api/cart.test.ts", error: "Exit code 1\nexpect(received).toBe(expected)", error_signature: "bash:exit code <n> | expect(received).tobe(expected)", detected_by: "hook" }, 51)),
 ]);

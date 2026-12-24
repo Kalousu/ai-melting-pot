@@ -243,6 +243,24 @@ function Detail({ n, names, live }: { n: number; names: Map<string, string>; liv
         </section>
       )}
 
+      {d.overlaps.length > 0 && (
+        <section aria-label="Auch auf anderen Branches geändert">
+          <h3 className="caps">Auch auf anderen Branches geändert</h3>
+          <ul className="overlaps">
+            {d.overlaps.map((o) => (
+              <li key={o.path}>
+                <span className="path">{o.path}</span>
+                {o.others.map((b) => (
+                  <span key={b.branch} className="muted">
+                    {b.issue ? <a href={`#issues/${b.issue}`}>#{b.issue}</a> : "ohne Issue"} · {b.name ?? "unbekannt"} · <span className="mono">{b.branch}</span> · {relTime(b.last_at)}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-label="Verlauf">
         <div className="section-head">
           <h3 className="caps">Verlauf</h3>

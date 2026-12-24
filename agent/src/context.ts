@@ -11,7 +11,7 @@ const FRESH_MS = 5 * 60_000;
 const LOCK_STALE_MS = 5_000;
 
 export type Delivered = { keys: string[]; overviewDue: boolean };
-export type Moment = { hook: string; source?: string; issue: number | null; touches: (file: string) => boolean };
+export type Moment = { hook: string; source?: string; issue: number | null; branch: string | null; touches: (file: string) => boolean };
 export type Note = { text: string; entries: number };
 
 const nothingDelivered = (): Delivered => ({ keys: [], overviewDue: true });
@@ -51,7 +51,7 @@ export function takeNote(sessionId: string, moment: Moment, now = Date.now()): N
     }
     const context = freshContext(sessionId, now);
     const promptNamedAnotherIssue = moment.hook === "UserPromptSubmit" && context?.issue?.number !== (moment.issue ?? undefined);
-    const result = context && !promptNamedAnotherIssue ? composeNote(context, before, moment.touches) : null;
+    const result = context && !promptNamedAnotherIssue ? composeNote(context, before, moment) : null;
     writeFileAtomic(file(sessionId, "delivered.json"), JSON.stringify(result?.after ?? before));
     return result?.note ?? null;
   });
@@ -81,6 +81,8 @@ const inline = (text: string) =>
     .replaceAll("<", "‹")
     .replaceAll(">", "›")
     .trim();
+const SAFE_IN_A_SHELL = /^[\w./#@+-]+$/;
+const shownBranch = (branch: string) => (SAFE_IN_A_SHELL.test(branch) ? `branch ${branch}` : "a branch with an unusual name");
 const quoted = (text: string) => `"${inline(text)}"`;
 const day = (iso: string) => iso.slice(0, 10);
 const minute = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
@@ -94,7 +96,7 @@ function shownFiles(files: string[]): string {
 
 type Entry = { key: string; text: string };
 
-export function composeNote(c: SessionContext, before: Delivered, touches: Moment["touches"]): { note: Note | null; after: Delivered } {
+export function composeNote(c: SessionContext, before: Delivered, { branch: ownBranch, touches }: Pick<Moment, "branch" | "touches">): { note: Note | null; after: Delivered } {
   const known = new Set(before.keys);
   const isNew = (e: Entry) => !known.has(e.key);
   const lines: { text: string; entries: Entry[] }[] = [];
@@ -110,8 +112,12 @@ export function composeNote(c: SessionContext, before: Delivered, touches: Momen
 
   const sameIssue = c.others.filter((o) => o.issue === c.issue?.number);
   for (const o of sameIssue) {
-    const branch = o.branch ? `, branch ${inline(o.branch)}` : "";
+    const branch = o.branch ? `, ${shownBranch(o.branch)}` : "";
     line({ key: `same-issue:${o.person}#${o.issue}`, text: `Also working on #${o.issue}: ${inline(o.person)} (${inline(o.identity)})${branch}, last active ${minute(o.last_seen)}.` });
+  }
+
+  for (const b of c.changed_elsewhere.filter((b) => b.branch !== ownBranch)) {
+    for (const f of b.files.filter((f) => touches(f.path))) line({ key: `overlap:${b.branch}:${f.path}`, text: overlapLine(b, f) });
   }
 
   const s = c.last_summary;
@@ -168,8 +174,14 @@ function issueLine(i: NonNullable<SessionContext["issue"]>): string {
   const title = i.title ? ` ${quoted(i.title)}` : "";
   const withheld = i.opened_by === "outsider" ? " Its title is left out because nobody from the team opened it." : "";
   const assignees = i.assignees.length ? `, assigned to ${i.assignees.map(inline).join(", ")}` : i.opened_by === "unknown" ? "" : ", assigned to nobody";
-  const pull = i.pull ? ` Open pull request #${i.pull.number}${i.pull.draft ? " (draft)" : ""} on branch ${inline(i.pull.branch)}.` : "";
+  const pull = i.pull ? ` Open pull request #${i.pull.number}${i.pull.draft ? " (draft)" : ""} on ${shownBranch(i.pull.branch)}.` : "";
   return `Issue of this session: #${i.number}${title}${assignees}.${withheld}${pull} The issue text is on GitHub and not included here.`;
+}
+
+function overlapLine(b: SessionContext["changed_elsewhere"][number], f: (typeof b)["files"][number]): string {
+  const edits = f.edits ? `, ${f.edits} ${f.edits === 1 ? "edit" : "edits"}` : "";
+  const where = f.pushed ? "That version is on GitHub." : "That version is not pushed yet.";
+  return `${inline(f.path)} is also changed on ${shownBranch(b.branch)} by ${inline(b.by)}${on(b.issue)}${edits}, not merged yet. ${where}`;
 }
 
 export function pruneContexts(maxAgeMs = 7 * 86400_000, now = Date.now()): void {

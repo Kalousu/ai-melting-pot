@@ -370,6 +370,9 @@ ul.log li.bad .text { color: var(--pink); }
 .timeline > li.bad > .text { color: var(--pink); }
 .timeline time { font-family: inherit; }
 .files { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 10px 0 0; padding: 0; font: 12.5px var(--mono); }
+.overlaps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.overlaps li { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13.5px; overflow-wrap: anywhere; }
+.overlaps .path, .overlaps .mono { font: 12.5px var(--mono); }
 .files li { padding: 7px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); overflow-wrap: anywhere; }
 
 /* ---- agent detail (#33) ---- */

@@ -1,8 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { BRANCH_FORGOTTEN_AFTER_MS } from "./rules/overlaps.ts";
 
 export function prune(db: Database, retentionDays: number, now = new Date()): { events: number; sessions: number; webSessions: number } {
   const nowIso = now.toISOString();
   const webSessions = db.query("DELETE FROM web_sessions WHERE expires_at <= ?").run(nowIso).changes;
+  db.query("DELETE FROM branch_files WHERE last_at < ?").run(new Date(now.getTime() - BRANCH_FORGOTTEN_AFTER_MS).toISOString());
   if (retentionDays <= 0) return { events: 0, sessions: 0, webSessions };
   const cutoff = new Date(now.getTime() - retentionDays * 86400_000).toISOString();
   // SQLite can hand out the highest rowid again after a delete, so the newest event stays: https://www.sqlite.org/autoinc.html
